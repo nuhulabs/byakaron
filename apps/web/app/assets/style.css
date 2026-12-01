@@ -64,6 +64,12 @@ body {
     height: 100%;
 }
 
+html {
+    /* Keep phones (iOS in landscape) from inflating the text on their own. */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+
 body {
     font-family: "Anek Bangla", "Noto Sans Bengali", system-ui, sans-serif;
     font-size: 1rem;
@@ -652,20 +658,132 @@ body {
 }
 
 @media (max-width: 720px) {
+    /* Its links are 44px tall already; extra padding only costs editor room. */
+    .lp-nav.app-nav {
+        padding: 0.1rem 1rem;
+    }
+
     .app-layout {
         grid-template-columns: 1fr;
         grid-template-rows: auto 1fr;
     }
 
+    /* The issues become one scrolling row above the editor, so the editor
+       keeps the height on a phone. */
     .sidebar {
+        flex-direction: row;
+        align-items: center;
         border-right: 0;
         border-bottom: 1px solid var(--line);
-        max-height: 36vh;
     }
 
+    .sidebar-title {
+        flex: none;
+        margin: 0 0.25rem 0 1rem;
+        white-space: nowrap;
+    }
+
+    .issue-list {
+        flex-direction: row;
+        gap: 0.3rem;
+        padding: 0.4rem 0.55rem;
+        overflow-x: auto;
+        overflow-y: hidden;
+        min-width: 0;
+    }
+
+    .issue-empty {
+        margin: 0.55rem 0.5rem;
+        white-space: nowrap;
+    }
+
+    .issue-item {
+        flex: none;
+        grid-template-columns: 14px auto auto;
+        width: auto;
+        max-width: 12rem;
+        min-height: 2.75rem;
+    }
+
+    .main-header {
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        padding: 0.85rem 1rem 0.6rem;
+    }
+
+    .tool-btn {
+        width: 42px;
+        height: 40px;
+    }
+
+    .tool-toggle {
+        width: auto;
+        min-width: 42px;
+    }
+
+    .editor {
+        margin: 0;
+    }
+
+    .editor-backdrop,
+    .editor-input {
+        padding: 0.35rem 1rem 1rem;
+    }
+
+    /* Word and Ignore on one line, the suggestions scrolling below. */
     .fix-bar {
-        grid-template-columns: 1fr;
-        gap: 0.55rem;
+        grid-template-columns: 1fr auto;
+        gap: 0.45rem 0.75rem;
+        margin: 0 0.75rem 0.6rem;
+        padding: 0.6rem 0.75rem;
+    }
+
+    .fix-target {
+        flex-direction: row;
+        align-items: baseline;
+        gap: 0.5rem;
+        min-width: 0;
+    }
+
+    .fix-bar > .fix-ignore {
+        grid-row: 1;
+        grid-column: 2;
+    }
+
+    .fix-chips {
+        grid-column: 1 / -1;
+    }
+
+    .fix-chip,
+    .fix-ignore {
+        min-height: 2.75rem;
+    }
+
+    .fix-chip {
+        padding: 0.4rem 0.95rem;
+    }
+
+    .status-bar {
+        gap: 0.75rem;
+        padding: 0.6rem 1rem;
+    }
+
+    .status-left {
+        gap: 0.75rem;
+    }
+
+    .settings-panel {
+        margin: 0 0.75rem 0.6rem;
+        padding: 0.75rem 0.85rem;
+        max-height: 50vh;
+        max-height: 50dvh;
+    }
+}
+
+/* Touch screens: bigger rows in the completion menu. */
+@media (pointer: coarse) {
+    .suggest-item {
+        padding: 0.45rem 0.75rem;
     }
 }
 /* -- Keyboard settings (the settings every Byakaron keyboard shares) -- */
@@ -695,8 +813,35 @@ body {
 
 @media (max-width: 560px) {
     .settings-tabs .seg {
+        flex: 1 1 auto;
         padding: 0.25rem 0.45rem;
         font-size: 0.85rem;
+    }
+
+    .seg {
+        min-height: 2.75rem;
+    }
+
+    .stepper .seg {
+        min-width: 2.75rem;
+    }
+
+    .setting-row {
+        flex-wrap: wrap;
+        gap: 0.5rem 1rem;
+    }
+
+    .setting-row .segmented {
+        margin-left: auto;
+    }
+
+    .userdict-input {
+        min-height: 2.75rem;
+    }
+
+    .userdict-remove {
+        min-width: 2rem;
+        min-height: 2rem;
     }
 }
 
@@ -792,6 +937,13 @@ body {
 
 .switch.is-on {
     background: var(--accent);
+}
+
+/* A 44px tall hit area around the small track. */
+.switch::before {
+    content: "";
+    position: absolute;
+    inset: -11px -4px;
 }
 
 .switch-knob {
@@ -1083,13 +1235,53 @@ body {
 }
 
 @media (max-width: 560px) {
+    .dl-shell {
+        padding: 2.25rem 1rem 3rem;
+    }
+
+    .dl-nav {
+        flex-wrap: wrap;
+        gap: 0 0.25rem;
+    }
+
+    .dl-nav a,
+    .dl-cmd-link {
+        display: inline-block;
+        padding: 0.65rem 0.25rem;
+    }
+
+    .dl-nav a:first-child {
+        padding-left: 0;
+    }
+
+    .dl-cmd-head {
+        padding-top: 0;
+    }
+
+    .dl-cmd-link {
+        margin-right: -0.25rem;
+    }
+
+    .dl-cmd {
+        margin-top: 0;
+    }
+
+    /* Show the whole command instead of a sideways scroll. */
+    .dl-cmd,
+    .lp-term-pane pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
     .dl-item {
         flex-direction: column;
         align-items: stretch;
+        padding: 0.9rem 1rem;
     }
 
     .dl-btn {
         width: 100%;
+        min-height: 2.75rem;
     }
 }
 
@@ -1114,7 +1306,7 @@ body {
 
 body:has(.lp) {
     background:
-        radial-gradient(ellipse 60rem 28rem at 50% -6rem, var(--accent-soft) 0%, transparent 70%),
+        radial-gradient(ellipse 60rem 28rem at 50% -6rem, var(--accent-soft) 0%, transparent 70%) no-repeat,
         var(--panel);
 }
 
@@ -1760,6 +1952,40 @@ body:has(.lp) {
 }
 
 @media (max-width: 600px) {
+    .lp {
+        padding: 0 1rem 1.5rem;
+    }
+
+    .lp-nav {
+        gap: 0.75rem;
+        padding: 0.6rem 0;
+    }
+
+    .lp-logo-name,
+    .lp-nav-links a {
+        white-space: nowrap;
+    }
+
+    .lp-logo {
+        min-height: 2.75rem;
+    }
+
+    .lp-nav-links {
+        gap: 0.25rem;
+    }
+
+    .lp-nav-links a {
+        padding: 0.7rem 0.45rem;
+    }
+
+    .lp-nav-links a:last-child {
+        margin-right: -0.45rem;
+    }
+
+    .lp-hero {
+        padding: 1.5rem 0 3rem;
+    }
+
     .lp-grid {
         grid-template-columns: 1fr;
     }
@@ -1771,6 +1997,77 @@ body:has(.lp) {
     .lp-cta {
         width: 100%;
         justify-content: center;
+    }
+
+    .lp-secondary {
+        padding: 0.6rem 0;
+    }
+
+    .lp-card {
+        gap: 0.75rem;
+        padding: 0.75rem 0.8rem;
+    }
+
+    .lp-icon-btn {
+        width: 2.75rem;
+        height: 2.75rem;
+    }
+
+    .lp-term-dots {
+        display: none;
+    }
+
+    .lp-term-bar {
+        padding: 0 0.4rem;
+    }
+
+    .lp-term-tabs {
+        flex: 1;
+    }
+
+    .lp-term-tabs label {
+        flex: 1;
+        justify-content: center;
+        padding: 0.8rem 0.4rem;
+    }
+
+    .lp-term-note a {
+        display: inline-block;
+        padding: 0.4rem 0;
+    }
+
+    .lp-footer {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.5rem;
+    }
+
+    .lp-footer-links {
+        flex-wrap: wrap;
+        gap: 0 1.1rem;
+    }
+
+    .lp-footer-links a {
+        padding: 0.6rem 0;
+    }
+}
+
+/* Narrow phones: the landing nav keeps one line with the Latin name only. */
+@media (max-width: 420px) {
+    .lp > .lp-nav .lp-logo-sep,
+    .lp > .lp-nav .lp-logo-name [lang="bn"] {
+        display: none;
+    }
+
+    .lp-features {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Touch screens have no hover: the buttons carry aria-labels instead. */
+@media (hover: none) {
+    .lp-tip::after {
+        display: none;
     }
 }
 
