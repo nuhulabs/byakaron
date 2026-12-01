@@ -12,7 +12,7 @@ pub const Value = zx.Db.Value;
 pub const Mode = enum { read_only, read_write };
 
 pub fn open(gpa: std.mem.Allocator, io: std.Io, path: []const u8, mode: Mode) !Db {
-    return Db.Sqlite.open(gpa, io, path, .{
+    return Db.Sqlite.open(gpa, io, .{ .scheme = "sqlite", .path = .{ .raw = path } }, .{
         .readonly = mode == .read_only,
         .create = mode == .read_write,
         // One connection: a pool would put `ATTACH` / `PRAGMA` on another

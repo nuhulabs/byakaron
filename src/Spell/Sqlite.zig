@@ -1,4 +1,6 @@
-//! SQLite-backed `Spell.VTable` using `zx.Db.Sqlite`.
+//! SQLite-backed `Spell.VTable` on `zx.Db`: ziex's bundled SQLite
+//! (`zx.Db.Sqlite`), or on iOS the same backend over Apple's libsqlite3
+//! (`db_sqlite`, see build.zig `addEngine`).
 //!
 //! Opens a lexicon database (dictionary / deletes / bigrams / confusions) and
 //! exposes the same `Spell` engine API used by apps/web and the macOS FFI.
@@ -12,6 +14,10 @@ const Sqlite = @This();
 const std = @import("std");
 const Spell = @import("spell");
 const zx = @import("zx");
+
+/// The `zx.Db` SQLite backend: on iOS ziex's `Backend` over Apple's libsqlite3,
+/// since ziex's own build of the amalgamation needs headers Zig lacks there.
+const DbSqlite = if (@import("builtin").os.tag == .ios) @import("db_sqlite").Backend(zx.Db) else zx.Db.Sqlite;
 
 allocator: std.mem.Allocator,
 /// Set only when this backend opened the connection itself (`init`).
@@ -27,7 +33,7 @@ pub fn init(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !*Sqlite
 
     self.* = .{
         .allocator = allocator,
-        .owned_db = try zx.Db.Sqlite.open(allocator, io, path, .{
+        .owned_db = try DbSqlite.open(allocator, io, .{ .scheme = "sqlite", .path = .{ .raw = path } }, .{
             .readonly = true,
             .create = false,
             .max_pool_size = 1,

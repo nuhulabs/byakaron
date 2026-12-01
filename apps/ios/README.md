@@ -32,8 +32,9 @@ open apps/ios/keyboard/GiellaKeyboard.xcworkspace   # or Xcode: the HostingApp s
 
 `HostingApp/App/` is a SwiftUI app like the macOS one, in the iOS 27 style
 (stock tab bar, navigation stacks and lists, which take Liquid Glass, plus
-glass on the status card and buttons): Setup, Try (a Notes style page to type
-with the keyboard), Layout (the Avro key map) and Settings (the shared
+glass on the status card and buttons): Setup, Try (the home: a Notes style
+Bangla spell checker, as on Android, that underlines misspelled words, offers
+suggestions, Ignore and Add to Dictionary on a tap, and has Fix All), Layout (the Avro key map) and Settings (the shared
 settings that apply on iOS, and the personal dictionary). It opens its own
 composer on the keyboard's App Group data, so what it saves applies from the
 keyboard's next word. The app, the keyboard extension and the engine all need
@@ -47,11 +48,24 @@ Typing goes through the Byakaron composer, as on every other platform:
 typed is marked text and its candidates fill `CandidateBanner`. Settings and
 learned choices are files in the App Group container.
 
-The iOS engine has no SQLite, so no spelling corrections: candidates come from
-the in-memory Avro lexicon. Zig 0.17's `std.Io.Threaded` (which SQLite and the
-spell corrector need) does not compile for iOS, so `src/ffi/ffi.zig` leaves the
-spell engine out there and the composer stores its files with libc
-(`src/ffi/CFileStore.zig`).
+Zig 0.17's `std.Io.Threaded` (and `std.Io.Dispatch`) do not compile for iOS,
+and ziex's SQLite (the amalgamation) needs C headers Zig does not ship for it.
+So on iOS:
+
+- The spell engine (`byakaron_spell_*`, the app's spell checker) is `zx.Db`
+  over ziex's own SQLite backend (`pkg/db-sqlite/src/sqlite.zig`) linked
+  against Apple's libsqlite3 (`link "sqlite3"` in the module map), with
+  `src/ffi/AppleIo.zig` as its `std.Io`: `std.Io.failing` plus futexes
+  (`os_sync_*`), clocks and the directory calls SQLite makes.
+- The keyboard's composer has no spelling corrections (they need a worker
+  thread): candidates come from the in-memory Avro lexicon, and it stores its
+  files with libc (`src/ffi/CFileStore.zig`).
+
+The app ships Byakaron.db (the packed one, as Android's) when `zig build ios`
+finds one: `zig-out/db/Byakaron.db` (as in the release workflow) or
+`-Dspell-db=<path>`. It copies it to `HostingApp/Byakaron.db` (gitignored),
+which the app target's "Copy Byakaron.db" phase bundles. Without it the app
+builds and runs with no spell checking.
 
 ## End-to-end tests
 

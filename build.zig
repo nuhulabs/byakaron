@@ -221,8 +221,14 @@ pub fn build(b: *std.Build) !void {
     const default_spell_db: ?std.Build.LazyPath = if (std.Io.Dir.cwd().access(b.graph.io, "zig-out/db/Byakaron.db", .{})) |_|
         b.path("zig-out/db/Byakaron.db")
     else |_| null;
-    const full_db = b.option(std.Build.LazyPath, "spell-db", "Use this Byakaron.db instead of building it") orelse
-        (default_spell_db orelse spell.db);
+    const given_db = b.option(std.Build.LazyPath, "spell-db", "Use this Byakaron.db instead of building it");
+    const full_db = given_db orelse (default_spell_db orelse spell.db);
+    // A Byakaron.db there is without building one (zig-out/db or -Dspell-db):
+    // the iOS app ships it when there is, and is built without it otherwise.
+    const ready_spell_db: ?std.Build.LazyPath = if (given_db orelse default_spell_db) |db|
+        packSpellDb(b, spell_db_tool, if (db_words) |n| trimSpellDb(b, spell_db_tool, db, n) else db)
+    else
+        null;
     const spell_db = if (db_words) |n| trimSpellDb(b, spell_db_tool, full_db, n) else full_db;
     b.addNamedLazyPath("spell_db", spell_db);
     const install_spell_db = b.addInstallFile(spell_db, "db/Byakaron.db");
@@ -376,7 +382,7 @@ pub fn build(b: *std.Build) !void {
         };
         const xcode_exe = hostExe(b, "xcode", "src/build/xcode.zig");
         const tool = hostExe(b, "macos", "src/build/macos.zig");
-        addIos(b, &cli, avro, locale);
+        addIos(b, &cli, avro, locale, ready_spell_db);
 
         const app = struct {
             /// Build Byakaron.app for `cfg` into a directory containing it. Each
@@ -457,6 +463,8 @@ pub fn build(b: *std.Build) !void {
         // Engine pieces the page also runs in the browser (autocomplete +
         // Avro transliteration). No target of their own, so the server exe and
         // ziex's client wasm each build them for their own target.
+        const web_tokenization = b.createModule(.{ .root_source_file = b.path("src/tokenization/tokenizer.zig") });
+        const web_strings = b.createModule(.{ .root_source_file = locale.zig });
         const web_transliteration = b.createModule(.{ .root_source_file = b.path("src/transliteration/Transliteration.zig") });
         const web_autocomplete = b.createModule(.{
             .root_source_file = b.path("src/AutoComplete.zig"),
@@ -482,16 +490,17 @@ pub fn build(b: *std.Build) !void {
                 .root_source_file = b.path("apps/web/app/main.zig"),
                 .target = target,
                 .optimize = optimize,
+                // Imports put on the exe before `ziex.init` stay on the server;
+                // the client wasm gets its own below (`web.platform(.client)`).
+                // `tokenization` is the engine's here, the one `spell` imports.
                 .imports = &.{
                     .{ .name = "tokenization", .module = tokenization_mod },
                     .{ .name = "spell", .module = spell_mod },
                     .{ .name = "autocomplete", .module = web_autocomplete },
-                    // Declared here, before `ziex.init`, so ziex also hands them
-                    // to the client wasm (imports added later stay server-only).
                     .{ .name = "autocomplete_mem", .module = web_autocomplete_mem },
                     .{ .name = "transliteration", .module = web_transliteration },
                     .{ .name = "composer", .module = web_composer },
-                    .{ .name = "strings", .module = b.createModule(.{ .root_source_file = locale.zig }) },
+                    .{ .name = "strings", .module = web_strings },
                 },
             }),
         });
@@ -517,12 +526,25 @@ pub fn build(b: *std.Build) !void {
         web_dev.step.dependOn(&install_spell_db.step);
         cli.dev.add(b, "web", "apps/web's dev server (hot reload; builds Byakaron.db first)").dependOn(&web_dev.step);
         b.step("web", "Build the web app → zig-out/bin/web + zig-out/static").dependOn(b.getInstallStep());
-        // SQLite backends bound to the app's `zx` module so they share its `zx.Db` type.
+        // What the page's client component (`SpellApp @client` in
+        // apps/web/app/pages/app/page.zx) imports in the browser.
+        if (web.platform(.client)) |client| {
+            client.addImport("tokenization", web_tokenization);
+            client.addImport("autocomplete", web_autocomplete);
+            client.addImport("autocomplete_mem", web_autocomplete_mem);
+            client.addImport("transliteration", web_transliteration);
+            client.addImport("composer", web_composer);
+            client.addImport("strings", web_strings);
+        }
+        // SQLite backends bound to the app's `zx` module so they share its
+        // `zx.Db` type. Server only: `web.addImport` would also give them to
+        // the client wasm.
+        const web_server = web.platform(.server).?;
         inline for (.{
             .{ "spell_sqlite", "src/Spell/Sqlite.zig", "spell", spell_mod },
             .{ "autocomplete_sqlite", "src/AutoComplete/Sqlite.zig", "autocomplete", web_autocomplete },
         }) |m| {
-            web.addImport(m[0], b.createModule(.{
+            web_server.addImport(m[0], b.createModule(.{
                 .root_source_file = b.path(m[1]),
                 .target = target,
                 .optimize = optimize,
@@ -749,13 +771,33 @@ fn addEngine(
 ) Engine {
     // zx (ziex) with SQLite — used by Spell/Sqlite.zig. `app_opts` is required by
     // zx.App even though we only consume zx.Db from the library.
+    //
+    // On iOS, ziex's SQLite (the amalgamation) needs C headers Zig does not ship
+    // for iOS. There Spell/Sqlite.zig uses ziex's `db_sqlite` backend over
+    // Apple's libsqlite3 instead: its `c` is sqlite3.h alone, and the
+    // xcframework's module map links libsqlite3 (`link "sqlite3"`, see addIos).
+    const is_ios = target.result.os.tag == .ios;
     const ziex_dep = b.dependency("ziex", .{
         .target = target,
         .optimize = optimize,
         .lsp = false,
-        .@"feature-sqlite" = true,
+        .@"feature-sqlite" = !is_ios,
     });
     const zx_mod = ziex_dep.module("zx");
+    const apple_sqlite_mod: ?*std.Build.Module = if (is_ios) blk: {
+        const db_sqlite = ziex_dep.builder.dependency("db_sqlite", .{});
+        const header = b.addTranslateC(.{
+            .root_source_file = db_sqlite.builder.dependency("sqlite", .{}).path("sqlite3.h"),
+            .target = target,
+            .optimize = optimize,
+        });
+        break :blk b.createModule(.{
+            .root_source_file = db_sqlite.path("src/sqlite.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "c", .module = header.createModule() }},
+        });
+    } else null;
 
     // zig-jni for the Android JNI bridge (src/ffi/jni.zig). Android only: the
     // JNI headers do not translate for other targets (e.g. win32/jni_md.h).
@@ -850,9 +892,9 @@ fn addEngine(
             .{ .name = "composer", .module = composer_mod },
         },
     });
-    // SQLite (zx.Db) for the spell engine; not on iOS, where the FFI leaves the
-    // spell engine out (src/ffi/ffi.zig `sqlite`), so sqlite3.c is not built.
-    if (target.result.os.tag != .ios) mod.addImport("zx", zx_mod);
+    // zx.Db for the spell engine; on iOS over Apple's libsqlite3 (`db_sqlite`).
+    mod.addImport("zx", zx_mod);
+    if (apple_sqlite_mod) |m| mod.addImport("db_sqlite", m);
     if (jni_mod) |m| mod.addImport("jni", m);
 
     return .{
@@ -1751,7 +1793,7 @@ fn firstDir(b: *std.Build, paths: []const ?[]const u8) ?[]const u8 {
 ///   zig build dev -- ios       → install and launch it on the booted simulator
 ///   zig build e2e -- ios [...] → KeyboardUITests on an iPhone x iOS matrix (src/build/ios_e2e.zig)
 ///   zig build gen -- ios-settings | ios-emoji
-fn addIos(b: *std.Build, cli: *Cli, avro: AvroData, locale: LocaleStrings) void {
+fn addIos(b: *std.Build, cli: *Cli, avro: AvroData, locale: LocaleStrings, spell_db: ?std.Build.LazyPath) void {
     // Not a named step: `ios` and `e2e -- ios` run it. Builds the engine as
     // zig-out/lib/ios/Byakaron.xcframework.
     const step = &b.addWriteFiles().step;
@@ -1765,6 +1807,8 @@ fn addIos(b: *std.Build, cli: *Cli, avro: AvroData, locale: LocaleStrings) void 
         \\module Byakaron {
         \\    header "byakaron.h"
         \\    header "byakaron_strings.h"
+        \\    // The spell engine's SQLite is Apple's (see addEngine).
+        \\    link "sqlite3"
         \\    export *
         \\}
         \\
@@ -1851,6 +1895,13 @@ fn addIos(b: *std.Build, cli: *Cli, avro: AvroData, locale: LocaleStrings) void 
         return;
     }
     step.dependOn(&settings_bundle.step);
+    // Byakaron.db for the spell checker, which the app target copies in
+    // (gitignored). Only when one is at hand: see `ready_spell_db`.
+    if (spell_db) |db| {
+        const copy = b.addUpdateSourceFiles();
+        copy.addCopyFileToSource(db, "apps/ios/keyboard/HostingApp/Byakaron.db");
+        step.dependOn(&copy.step);
+    }
     // The app embeds the keyboard extension. Unsigned simulator build; Xcode
     // tracks its own inputs, so it always runs.
     const xcb = b.addSystemCommand(&.{
@@ -1858,7 +1909,7 @@ fn addIos(b: *std.Build, cli: *Cli, avro: AvroData, locale: LocaleStrings) void 
         \\out=$1; dd=$2; kb=$3
         \\mkdir -p "$dd" "$out" && dd=$(cd "$dd" && pwd) && out=$(cd "$out" && pwd)
         \\cd "$kb" && xcodebuild -workspace GiellaKeyboard.xcworkspace -scheme HostingApp -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$dd" CODE_SIGNING_ALLOWED=NO -quiet build >"$dd/build.log" 2>&1 || { grep -E "error:" "$dd/build.log" | sort -u | head -30; echo "full log: $dd/build.log"; exit 1; }
-        \\cp -R "$dd/Build/Products/Debug-iphonesimulator/HostingApp.app" "$out/Byakaron-ios.app"
+        \\rm -rf "$out/Byakaron-ios.app" && cp -R "$dd/Build/Products/Debug-iphonesimulator/HostingApp.app" "$out/Byakaron-ios.app"
         ,
         "sh",
     });

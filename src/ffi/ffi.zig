@@ -15,15 +15,18 @@ const Mode = Transliteration.Mode;
 const Spell = @import("spell");
 const Tokenizer = @import("tokenization").Tokenizer;
 
-/// SQLite (the spell engine, the composer's spelling corrections) and the
-/// std.Io.Threaded it needs, which Zig 0.17 cannot compile for iOS. The iOS
-/// keyboard uses the composer with the in-memory lexicon only.
-pub const sqlite = builtin.os.tag != .ios;
-const spell_ffi = if (sqlite) @import("spell.zig") else struct {};
+/// The spell engine (`byakaron_spell_*`) is on every platform; on iOS it runs
+/// over Apple's libsqlite3 with `AppleIo` (see spell.zig).
+const spell_ffi = @import("spell.zig");
 comptime {
-    if (sqlite) _ = spell_ffi;
+    _ = spell_ffi;
 }
-pub const SpellHandle = if (sqlite) spell_ffi.SpellHandle else opaque {};
+pub const SpellHandle = spell_ffi.SpellHandle;
+
+/// The composer's spelling corrections (a worker thread) and its std.Io file
+/// store need std.Io.Threaded, which Zig 0.17 cannot compile for iOS. The iOS
+/// keyboard's composer uses the in-memory lexicon and libc files instead.
+const threaded = builtin.os.tag != .ios;
 
 /// Transliteration mode selector for the C ABI. Mirrors `Mode` but as a stable
 /// integer so the value is meaningful from C/Swift.
@@ -396,9 +399,9 @@ pub export fn byakaron_ac_import_selections(ac: ?*AutoCompleteHandle, json: [*:0
 // or not) and draws `byakaron_composer_state`. See src/Composer.zig.
 
 const Composer = @import("composer");
-const SpellSqlite = if (sqlite) @import("../Spell/Sqlite.zig") else void;
-const SpellCorrector = if (sqlite) @import("SpellCorrector.zig") else void;
-const FileStore = if (sqlite) Composer.FileStore else @import("CFileStore.zig");
+const SpellSqlite = if (threaded) @import("../Spell/Sqlite.zig") else void;
+const SpellCorrector = if (threaded) @import("SpellCorrector.zig") else void;
+const FileStore = if (threaded) Composer.FileStore else @import("CFileStore.zig");
 
 pub const ComposerHandle = struct {
     composer: Composer,
@@ -483,8 +486,8 @@ pub export fn byakaron_composer_create(
     const allocator = std.heap.c_allocator;
     const h = allocator.create(ComposerHandle) catch return null;
     h.* = .{ .composer = undefined, .files = undefined, .out = .init(allocator) };
-    const files = if (sqlite)
-        FileStore.init(allocator, spell_ffi.io_backend.io(), std.mem.span(data_dir))
+    const files = if (threaded)
+        FileStore.init(allocator, spell_ffi.io(), std.mem.span(data_dir))
     else
         FileStore.init(allocator, std.mem.span(data_dir));
     h.files = files catch {
@@ -492,10 +495,10 @@ pub export fn byakaron_composer_create(
         return null;
     };
     var corrector: ?Composer.Corrector = null;
-    if (sqlite) {
-        if (spell_db) |path| if (SpellSqlite.init(allocator, spell_ffi.io_backend.io(), std.mem.span(path))) |backend| {
+    if (threaded) {
+        if (spell_db) |path| if (SpellSqlite.init(allocator, spell_ffi.io(), std.mem.span(path))) |backend| {
             h.spell = backend;
-            if (SpellCorrector.create(allocator, spell_ffi.io_backend.io(), backend.engine(), on_update orelse noUpdate, userdata)) |c| {
+            if (SpellCorrector.create(allocator, spell_ffi.io(), backend.engine(), on_update orelse noUpdate, userdata)) |c| {
                 h.corrector = c;
                 corrector = c.corrector();
             } else |_| {}
@@ -511,7 +514,7 @@ pub export fn byakaron_composer_create(
 }
 
 fn destroyParts(h: *ComposerHandle) void {
-    if (sqlite) {
+    if (threaded) {
         if (h.corrector) |c| c.destroy();
         if (h.spell) |s| s.deinit();
     }

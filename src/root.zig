@@ -17,6 +17,14 @@ pub const AutoCompleteSqlite = @import("AutoComplete/Sqlite.zig");
 pub const Composer = @import("composer");
 pub const TransliterationMode = Transliteration.Mode;
 
+/// std's debug Io (std.log, std.debug.print) is a std.Io.Threaded, which Zig
+/// 0.17 cannot compile for iOS; there it is `AppleIo` (whose file writes fail,
+/// so logs are dropped).
+pub const std_options_debug_io: std.Io = if (@import("builtin").os.tag == .ios)
+    @import("ffi/AppleIo.zig").io
+else
+    std.Options.debug_threaded_io.?.io();
+
 // Pull in the C-ABI FFI exports (and the JNI bridge on Android) so they are
 // included when this module is built as a static/shared library.
 comptime {

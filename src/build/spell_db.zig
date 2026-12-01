@@ -156,7 +156,7 @@ fn d1(arena: std.mem.Allocator, io: Io, src: []const u8, out_dir: []const u8) !v
         try select.writer.print(" || ')' AS row FROM {f} ORDER BY rowid", .{quotedIdent(t)});
         const rowid = if (pk.len == 0) "rowid" else pk[0];
 
-        var stmt = try db.prepare(select.written());
+        var stmt = try db.prepare(select.written(), .{});
         defer stmt.deinit();
         var rows = try stmt.iterate(.{});
         defer rows.deinit();

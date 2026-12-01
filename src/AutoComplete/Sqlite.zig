@@ -21,7 +21,7 @@ pub fn init(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !*Sqlite
 
     self.* = .{
         .allocator = allocator,
-        .owned_db = try zx.Db.Sqlite.open(allocator, io, path, .{
+        .owned_db = try zx.Db.Sqlite.open(allocator, io, .{ .scheme = "sqlite", .path = .{ .raw = path } }, .{
             .readonly = true,
             .create = false,
             .max_pool_size = 1,

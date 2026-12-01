@@ -37,7 +37,7 @@ pub fn openLocalDb() !void {
         std.log.warn("byakaron: no {s}; spell check is off (run `zig build gen -- db`)", .{path});
         return;
     };
-    zx.db = zx.Db.Sqlite.open(allocator, zx.Io.default(), path, .{
+    zx.db = zx.Db.Sqlite.open(allocator, zx.Io.default(), .{ .scheme = "sqlite", .path = .{ .raw = path } }, .{
         .readonly = true,
         .create = false,
         // ziex's pooled mode forces `journal_mode=wal`, which a read-only

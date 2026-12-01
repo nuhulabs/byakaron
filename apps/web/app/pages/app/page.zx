@@ -29,9 +29,9 @@ var check_seq: u32 = 0;
 var check_in_flight: bool = false;
 var ignored: std.StringHashMapUnmanaged(void) = .empty;
 
-/// Trailing throttle: at most one `/api/spell` per `check_throttle` while typing.
-/// (zx.client has setTimeout but no clearTimeout, so we coalesce with an armed flag.)
-const check_throttle: std.Io.Duration = .fromMilliseconds(400);
+/// Trailing throttle: at most one `/api/spell` per `check_throttle_ms` while
+/// typing. One timer at a time, coalesced with an armed flag.
+const check_throttle_ms: i32 = 400;
 var check_dirty: bool = false;
 var check_timer_armed: bool = false;
 
@@ -508,7 +508,7 @@ fn blobSave(_: *anyopaque, name: []const u8, bytes: []const u8) void {
     blobs_dirty[slot] = true;
     if (blob_flush_armed) return;
     blob_flush_armed = true;
-    _ = zx.client.setTimeout(&flushBlobs, .zero);
+    setTimeout(flushBlobs, 0);
 }
 
 fn flushBlobs() void {
@@ -582,7 +582,7 @@ const SpellCache = struct {
         self.dirty = true;
         if (self.save_armed) return;
         self.save_armed = true;
-        _ = zx.client.setTimeout(&saveSpellCache, .fromSeconds(1));
+        setTimeout(saveSpellCache, 1000);
     }
 
     fn load(self: *SpellCache) void {
@@ -608,6 +608,24 @@ var spell_cache: SpellCache = .{};
 
 fn saveSpellCache() void {
     spell_cache.save();
+}
+
+/// Runs `f` once after `ms` milliseconds (the browser's `setTimeout`).
+fn setTimeout(comptime f: fn () void, ms: i32) void {
+    const Run = struct {
+        fn run(_: []const zx.client.js.Value) void {
+            f();
+        }
+    };
+    _ = zx.client.web.window().setTimeout(zx.client.js.Callback.fromFn(Run.run, .{ .once = true }), ms, .{});
+}
+
+/// The editor's `<textarea>`, or null while it is not in the DOM. Call `deinit`.
+fn editorTextarea() ?zx.client.web.HTMLTextAreaElement {
+    const document = zx.client.web.document();
+    defer document.deinit();
+    const el = document.getElementById("spell-text") orelse return null;
+    return el.as(zx.client.web.HTMLTextAreaElement);
 }
 
 fn nowMs() i64 {
@@ -822,12 +840,12 @@ fn onStepPerPage(e: zx.client.Event) void {
 fn onAddUserWord(_: zx.client.Event) void {
     if (zx.platform.role != .client) return;
     const c = ensureComposer() orelse return;
-    const document = zx.client.Document.init(zx.allocator);
+    const document = zx.client.web.document();
     defer document.deinit();
-    const el = document.getElementById("userdict-word") catch return;
+    const el = (document.getElementById("userdict-word") orelse return).as(zx.client.web.HTMLInputElement);
     defer el.deinit();
-    const word = el.ref.getAlloc(zx.client.js.String, zx.allocator, "value") catch return;
-    if (c.addUserWord(word) catch false) el.setProperty("value", zx.client.js.string(""));
+    const word = el.value(zx.allocator) catch return;
+    if (c.addUserWord(word) catch false) el.setValue("");
     zx.client.rerender();
 }
 
@@ -842,15 +860,11 @@ const Selection = struct { start: usize, end: usize };
 /// Textarea selection as byte offsets into `draft_text` (the DOM counts UTF-16 units).
 fn readSelection() ?Selection {
     if (zx.platform.role != .client) return null;
-    const document = zx.client.Document.init(zx.allocator);
-    defer document.deinit();
-    const el = document.getElementById("spell-text") catch return null;
+    const el = editorTextarea() orelse return null;
     defer el.deinit();
-    const a = el.ref.get(f64, "selectionStart") catch return null;
-    const b = el.ref.get(f64, "selectionEnd") catch return null;
     return .{
-        .start = byteOffset(draft_text, @intFromFloat(a)),
-        .end = byteOffset(draft_text, @intFromFloat(b)),
+        .start = byteOffset(draft_text, el.selectionStart()),
+        .end = byteOffset(draft_text, el.selectionEnd()),
     };
 }
 
@@ -879,22 +893,18 @@ fn utf16Len(text: []const u8) usize {
 /// Write the textarea value and put the caret at byte offset `caret`.
 fn setTextareaValue(text: []const u8, caret: usize) void {
     if (zx.platform.role != .client) return;
-    const document = zx.client.Document.init(zx.allocator);
-    defer document.deinit();
-    const el = document.getElementById("spell-text") catch return;
+    const el = editorTextarea() orelse return;
     defer el.deinit();
-    el.setProperty("value", zx.client.js.string(text));
-    const pos: f64 = @floatFromInt(utf16Len(text[0..@min(caret, text.len)]));
-    el.ref.call(void, "setSelectionRange", .{ pos, pos }) catch {};
+    el.setValue(text);
+    const pos: u32 = @intCast(utf16Len(text[0..@min(caret, text.len)]));
+    el.setSelectionRange(pos, pos, null);
 }
 
 fn focusTextarea() void {
     if (zx.platform.role != .client) return;
-    const document = zx.client.Document.init(zx.allocator);
-    defer document.deinit();
-    const el = document.getElementById("spell-text") catch return;
+    const el = editorTextarea() orelse return;
     defer el.deinit();
-    el.focus() catch {};
+    el.focus(null);
 }
 
 /// JS for `positionMenu` (the .zx transpiler takes no multiline string literals).
@@ -925,7 +935,8 @@ const caret_js = "(() => {\n"
 /// textarea and publish the position as CSS variables on `.editor`.
 fn positionMenu() void {
     if (zx.platform.role != .client) return;
-    zx.client.eval(void, caret_js) catch {};
+    // Indirect eval: runs in the global scope.
+    _ = zx.client.js.global.call(void, "eval", .{caret_js}) catch {};
 }
 
 fn onCheckNow(_: zx.client.Event) void {
@@ -936,12 +947,9 @@ fn onCheckNow(_: zx.client.Event) void {
 
 fn syncDraftFromDom() void {
     if (zx.platform.role != .client) return;
-    const document = zx.client.Document.init(zx.allocator);
-    defer document.deinit();
-    const el = document.getElementById("spell-text") catch return;
+    const el = editorTextarea() orelse return;
     defer el.deinit();
-    const v = el.ref.getAlloc(zx.client.js.String, zx.allocator, "value") catch return;
-    draft_text = v;
+    draft_text = el.value(zx.allocator) catch return;
 }
 
 fn onApplySuggestion(e: zx.client.Event) void {
@@ -970,11 +978,9 @@ fn onApplySuggestion(e: zx.client.Event) void {
 /// alone won't update them: write the property explicitly.
 fn syncTextarea(text: []const u8) void {
     if (zx.platform.role != .client) return;
-    const document = zx.client.Document.init(zx.allocator);
-    defer document.deinit();
-    const el = document.getElementById("spell-text") catch return;
+    const el = editorTextarea() orelse return;
     defer el.deinit();
-    el.setProperty("value", zx.client.js.string(text));
+    el.setValue(text);
 }
 
 fn onClear(_: zx.client.Event) void {
@@ -1035,7 +1041,7 @@ fn loadStore() void {
         }
     }
     // The textarea is not in the DOM yet during this first render.
-    _ = zx.client.setTimeout(&onStoreLoaded, .zero);
+    setTimeout(onStoreLoaded, 0);
 }
 
 fn sharedQuery(allocator: std.mem.Allocator) ?[]const u8 {
@@ -1065,14 +1071,12 @@ fn onStoreLoaded() void {
 }
 
 fn restoreCaret(c: Caret) void {
-    const document = zx.client.Document.init(zx.allocator);
-    defer document.deinit();
-    const el = document.getElementById("spell-text") catch return;
+    const el = editorTextarea() orelse return;
     defer el.deinit();
-    const start: f64 = @floatFromInt(utf16Len(draft_text[0..@min(c.start, draft_text.len)]));
-    const end: f64 = @floatFromInt(utf16Len(draft_text[0..@min(c.end, draft_text.len)]));
-    el.focus() catch {};
-    el.ref.call(void, "setSelectionRange", .{ start, end }) catch {};
+    const start: u32 = @intCast(utf16Len(draft_text[0..@min(c.start, draft_text.len)]));
+    const end: u32 = @intCast(utf16Len(draft_text[0..@min(c.end, draft_text.len)]));
+    el.focus(null);
+    el.setSelectionRange(start, end, null);
 }
 
 fn onCaretMoved(_: zx.client.Event) void {
@@ -1109,7 +1113,7 @@ fn scheduleCheck() void {
     check_dirty = true;
     if (check_timer_armed) return;
     check_timer_armed = true;
-    _ = zx.client.setTimeout(&onThrottleFire, check_throttle);
+    setTimeout(onThrottleFire, check_throttle_ms);
 }
 
 fn onThrottleFire() void {

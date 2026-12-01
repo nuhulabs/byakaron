@@ -1,6 +1,6 @@
 //! The spell engine's C ABI (SQLite through zx.Db.Sqlite): `byakaron_spell_*`.
-//! Part of libbyakaron except on iOS, whose keyboard uses only the composer
-//! and the in-memory lexicon (see ffi.zig).
+//! On iOS the database is opened through Apple's libsqlite3 (Spell/Sqlite.zig)
+//! with `AppleIo`, since std.Io.Threaded does not compile there.
 
 const std = @import("std");
 const ffi = @import("ffi.zig");
@@ -12,8 +12,13 @@ const stringifyWords = ffi.stringifyWords;
 const Spell = @import("spell");
 const SpellSqlite = @import("../Spell/Sqlite.zig");
 
-/// The Io for SQLite and the composer's files. Not on iOS (see ffi.zig).
-pub var io_backend: std.Io.Threaded = .init_single_threaded;
+const ios = @import("builtin").os.tag == .ios;
+var threaded: if (ios) void else std.Io.Threaded = if (ios) {} else .init_single_threaded;
+
+/// The Io for SQLite and the composer's files.
+pub fn io() std.Io {
+    return if (ios) @import("AppleIo.zig").io else threaded.io();
+}
 
 pub const SpellHandle = struct {
     backend: *SpellSqlite,
@@ -23,7 +28,7 @@ pub const SpellHandle = struct {
 pub export fn byakaron_spell_create(db_path: [*:0]const u8) ?*SpellHandle {
     const allocator = std.heap.c_allocator;
     const path = std.mem.span(db_path);
-    const backend = SpellSqlite.init(allocator, io_backend.io(), path) catch return null;
+    const backend = SpellSqlite.init(allocator, io(), path) catch return null;
     const handle = allocator.create(SpellHandle) catch {
         backend.deinit();
         return null;

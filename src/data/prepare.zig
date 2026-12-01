@@ -362,7 +362,7 @@ fn importCsv(gpa: std.mem.Allocator, io: Io, db: sql.Db, table: []const u8, path
         if (rows == batch_rows or (!more and rows > 0)) {
             const bindings: sql.Db.Bindings = .fromPositional(values.items);
             if (rows == batch_rows) {
-                if (full == null) full = try db.prepare(try insertSql(arena, table, columns, batch_rows));
+                if (full == null) full = try db.prepare(try insertSql(arena, table, columns, batch_rows), .{});
                 _ = try full.?.run(bindings);
             } else {
                 try sql.run(db, try insertSql(arena, table, columns, rows), bindings);
