@@ -234,7 +234,7 @@ fn stringifyStrings(allocator: std.mem.Allocator, words: []const []const u8) ![]
     return try list.toOwnedSlice(allocator);
 }
 
-fn appendJsonString(allocator: std.mem.Allocator, list: *std.ArrayList(u8), s: []const u8) !void {
+pub fn appendJsonString(allocator: std.mem.Allocator, list: *std.ArrayList(u8), s: []const u8) !void {
     try list.append(allocator, '"');
     for (s) |c| {
         switch (c) {
@@ -243,6 +243,7 @@ fn appendJsonString(allocator: std.mem.Allocator, list: *std.ArrayList(u8), s: [
             '\n' => try list.appendSlice(allocator, "\\n"),
             '\r' => try list.appendSlice(allocator, "\\r"),
             '\t' => try list.appendSlice(allocator, "\\t"),
+            0...0x08, 0x0B, 0x0C, 0x0E...0x1F => try list.print(allocator, "\\u{x:0>4}", .{c}),
             else => try list.append(allocator, c),
         }
     }

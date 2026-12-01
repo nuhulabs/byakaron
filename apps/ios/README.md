@@ -34,7 +34,10 @@ open apps/ios/keyboard/GiellaKeyboard.xcworkspace   # or Xcode: the HostingApp s
 (stock tab bar, navigation stacks and lists, which take Liquid Glass, plus
 glass on the status card and buttons): Setup, Try (the home: a Notes style
 Bangla spell checker, as on Android, that underlines misspelled words, offers
-suggestions, Ignore and Add to Dictionary on a tap, and has Fix All), Layout (the Avro key map) and Settings (the shared
+suggestions, Ignore and Add to Dictionary on a tap, and has Fix All; the
+checking, fixes and counts are the core's `src/Spell/Proofread.zig` through
+`byakaron_spell_issues`, `_fix`, `_fix_all` and `byakaron_count_*`, the same
+Android's spell check home uses), Layout (the Avro key map) and Settings (the shared
 settings that apply on iOS, and the personal dictionary). It opens its own
 composer on the keyboard's App Group data, so what it saves applies from the
 keyboard's next word. The app, the keyboard extension and the engine all need

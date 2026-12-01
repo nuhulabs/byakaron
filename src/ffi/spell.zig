@@ -11,6 +11,7 @@ const stringifySuggestionWords = ffi.stringifySuggestionWords;
 const stringifyWords = ffi.stringifyWords;
 const Spell = @import("spell");
 const SpellSqlite = @import("../Spell/Sqlite.zig");
+const Proofread = @import("../Spell/Proofread.zig");
 
 const ios = @import("builtin").os.tag == .ios;
 var threaded: if (ios) void else std.Io.Threaded = if (ios) {} else .init_single_threaded;
@@ -295,4 +296,91 @@ pub export fn byakaron_spell_is_correct(spell: ?*SpellHandle, word: [*:0]const u
     const engine = handle.backend.engine();
     const rows = engine.vtable.lookup_words(engine.ctx, a, &.{w}) catch return -1;
     return if (rows.len > 0) 1 else 0;
+}
+
+// ── Proofreading a text (the apps' spell check screens): src/Spell/Proofread.zig
+
+/// The misspelled words of `text` as JSON:
+/// `[{"start":16,"end":19,"word":"আমর","suggestions":["আমার",…]},…]`, offsets
+/// in UTF-16 code units. `accepted` (may be NULL) is the words taken as
+/// correct, one per line: the personal dictionary's and the ignored ones.
+/// NULL on failure; free with byakaron_string_free.
+pub export fn byakaron_spell_issues(spell: ?*SpellHandle, text: [*:0]const u8, accepted: ?[*:0]const u8) ?[*:0]u8 {
+    const handle = spell orelse return null;
+    var arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const words = Proofread.Accepted.init(a, if (accepted) |p| std.mem.span(p) else "") catch return null;
+    const found = Proofread.issues(a, handle.backend.engine(), std.mem.span(text), words) catch return null;
+    var json: std.ArrayList(u8) = .empty;
+    appendIssues(a, &json, found) catch return null;
+    return dupeCString(std.heap.c_allocator, json.items);
+}
+
+/// `text` with the misspelled word at UTF-16 `start..end` replaced by
+/// `replacement` (unchanged if that is no longer a misspelled word), and the
+/// new text's issues: `{"text":…,"fixed":1,"issues":[…]}`. NULL on failure.
+pub export fn byakaron_spell_fix(
+    spell: ?*SpellHandle,
+    text: [*:0]const u8,
+    accepted: ?[*:0]const u8,
+    start: usize,
+    end: usize,
+    replacement: [*:0]const u8,
+) ?[*:0]u8 {
+    const handle = spell orelse return null;
+    var arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const words = Proofread.Accepted.init(a, if (accepted) |p| std.mem.span(p) else "") catch return null;
+    const fixed = Proofread.fix(a, handle.backend.engine(), std.mem.span(text), words, start, end, std.mem.span(replacement)) catch return null;
+    return stringifyFixed(a, fixed);
+}
+
+/// `text` with every misspelled word that has a suggestion replaced by its
+/// first one: `{"text":…,"fixed":2,"issues":[…]}`. NULL on failure.
+pub export fn byakaron_spell_fix_all(spell: ?*SpellHandle, text: [*:0]const u8, accepted: ?[*:0]const u8) ?[*:0]u8 {
+    const handle = spell orelse return null;
+    var arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const words = Proofread.Accepted.init(a, if (accepted) |p| std.mem.span(p) else "") catch return null;
+    const fixed = Proofread.fixAll(a, handle.backend.engine(), std.mem.span(text), words) catch return null;
+    return stringifyFixed(a, fixed);
+}
+
+/// Words in `text` (any script; a hyphen or ZWJ/ZWNJ inside a word keeps it one).
+pub export fn byakaron_count_words(text: [*:0]const u8) usize {
+    return Proofread.countWords(std.mem.span(text));
+}
+
+/// Characters (code points) in `text`.
+pub export fn byakaron_count_characters(text: [*:0]const u8) usize {
+    return Proofread.countCharacters(std.mem.span(text));
+}
+
+fn stringifyFixed(a: std.mem.Allocator, fixed: Proofread.Fixed) ?[*:0]u8 {
+    var json: std.ArrayList(u8) = .empty;
+    json.appendSlice(a, "{\"text\":") catch return null;
+    ffi.appendJsonString(a, &json, fixed.text) catch return null;
+    json.print(a, ",\"fixed\":{d},\"issues\":", .{fixed.fixed}) catch return null;
+    appendIssues(a, &json, fixed.issues) catch return null;
+    json.append(a, '}') catch return null;
+    return dupeCString(std.heap.c_allocator, json.items);
+}
+
+fn appendIssues(a: std.mem.Allocator, json: *std.ArrayList(u8), issues: []const Proofread.Issue) !void {
+    try json.append(a, '[');
+    for (issues, 0..) |issue, i| {
+        if (i > 0) try json.append(a, ',');
+        try json.print(a, "{{\"start\":{d},\"end\":{d},\"word\":", .{ issue.start, issue.end });
+        try ffi.appendJsonString(a, json, issue.word);
+        try json.appendSlice(a, ",\"suggestions\":[");
+        for (issue.suggestions, 0..) |s, j| {
+            if (j > 0) try json.append(a, ',');
+            try ffi.appendJsonString(a, json, s);
+        }
+        try json.appendSlice(a, "]}");
+    }
+    try json.append(a, ']');
 }

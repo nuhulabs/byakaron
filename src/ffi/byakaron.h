@@ -185,6 +185,29 @@ size_t byakaron_tokenize_list(
 int byakaron_spell_is_correct(ByakaronSpell *spell, const char *word);
 
 /*
+ * Proofreading a text, for the apps' spell check screens (src/Spell/Proofread.zig).
+ * Offsets are UTF-16 code units. `accepted` (may be NULL) is the words taken as
+ * correct, one per line: the personal dictionary's and the ignored ones,
+ * compared in canonical form. Results are JSON (free with byakaron_string_free),
+ * NULL on failure.
+ *
+ * byakaron_spell_issues: [{"start":16,"end":19,"word":"আমর","suggestions":["আমার",...]},...]
+ * byakaron_spell_fix:    the word at start..end replaced (if it is still a
+ *                        misspelled word there): {"text":...,"fixed":1,"issues":[...]}
+ * byakaron_spell_fix_all: every misspelled word that has a suggestion replaced by
+ *                        its first one: {"text":...,"fixed":2,"issues":[...]}
+ */
+char *byakaron_spell_issues(ByakaronSpell *spell, const char *text, const char *accepted);
+char *byakaron_spell_fix(ByakaronSpell *spell, const char *text, const char *accepted,
+                         size_t start, size_t end, const char *replacement);
+char *byakaron_spell_fix_all(ByakaronSpell *spell, const char *text, const char *accepted);
+
+/* Words in `text` (any script; a hyphen or ZWJ/ZWNJ inside a word keeps it one). */
+size_t byakaron_count_words(const char *text);
+/* Characters (code points) in `text`. */
+size_t byakaron_count_characters(const char *text);
+
+/*
  * In-memory Bangla autocomplete (embedded Avro lexicon, no DB).
  */
 typedef struct ByakaronAutoComplete ByakaronAutoComplete;

@@ -37,6 +37,7 @@ test {
     _ = @import("tokenization");
     _ = @import("spell");
     _ = SpellSqlite;
+    _ = @import("Spell/Proofread.zig");
     _ = @import("autocomplete");
     _ = AutoCompleteMem;
     _ = AutoCompleteSqlite;

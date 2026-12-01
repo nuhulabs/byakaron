@@ -118,6 +118,13 @@ pub fn checkText(self: *Spell, allocator: std.mem.Allocator, text: []const u8) !
     return self.checkTokens(allocator, tokens, true);
 }
 
+/// Like `checkText`, for words already split out of a text (in order, as
+/// written there, normalized): one result per non-empty word, ranked with
+/// their n-gram context.
+pub fn checkWordsInContext(self: *Spell, allocator: std.mem.Allocator, words: []const []const u8) ![]const TokenResult {
+    return self.checkTokens(allocator, words, true);
+}
+
 // Without n-gram context, so a word's result can be cached on its own.
 pub fn checkWords(self: *Spell, allocator: std.mem.Allocator, words: []const []const u8) ![]const TokenResult {
     return self.checkTokens(allocator, words, false);

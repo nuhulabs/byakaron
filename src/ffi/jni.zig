@@ -547,6 +547,114 @@ export fn Java_com_byakaron_engine_ByakaronEngine_nativeCheck(
     return j_env.newStringUTF(json);
 }
 
+// ── Proofreading (the spell check home): src/Spell/Proofread.zig ─────────────
+// JSON as byakaron_spell_issues / _fix / _fix_all in byakaron.h; offsets are
+// UTF-16 (Kotlin String indices). `accepted` is one word per line, or null.
+
+/// Misspelled words of `text`: JSON `[{start,end,word,suggestions}]`, or null.
+export fn Java_com_byakaron_engine_ByakaronEngine_nativeSpellIssues(
+    env: *jni.cjni.JNIEnv,
+    thiz: jni.jobject,
+    handle: jni.jlong,
+    text: jni.jstring,
+    accepted: jni.jstring,
+) callconv(.c) jni.jstring {
+    _ = thiz;
+    const j_env = jni.JNIEnv.warp(env);
+    if (handle == 0 or text == null or j_env.isSameObject(text, null)) return null;
+    const session = sessionFromHandle(handle);
+    if (session.spell_engine == null) return null;
+    var is_copy: bool = false;
+    const c_text = jstrToC(&j_env, text, &is_copy);
+    defer j_env.releaseStringUTFChars(text, c_text);
+    var acc_copy: bool = false;
+    var acc_owned: bool = false;
+    const c_acc = nullableCStr(&j_env, accepted, &acc_copy, &acc_owned);
+    defer releaseNullableCStr(&j_env, accepted, c_acc, acc_owned);
+    const json = spell_ffi.byakaron_spell_issues(session.spell_engine, c_text, c_acc) orelse return null;
+    defer ffi.byakaron_string_free(json);
+    return j_env.newStringUTF(json);
+}
+
+/// The word at UTF-16 `start..end` replaced: JSON `{text,fixed,issues}`, or null.
+export fn Java_com_byakaron_engine_ByakaronEngine_nativeSpellFix(
+    env: *jni.cjni.JNIEnv,
+    thiz: jni.jobject,
+    handle: jni.jlong,
+    text: jni.jstring,
+    accepted: jni.jstring,
+    start: jni.jint,
+    end: jni.jint,
+    replacement: jni.jstring,
+) callconv(.c) jni.jstring {
+    _ = thiz;
+    const j_env = jni.JNIEnv.warp(env);
+    if (handle == 0 or text == null or j_env.isSameObject(text, null)) return null;
+    if (replacement == null or j_env.isSameObject(replacement, null) or start < 0 or end < start) return null;
+    const session = sessionFromHandle(handle);
+    if (session.spell_engine == null) return null;
+    var is_copy: bool = false;
+    const c_text = jstrToC(&j_env, text, &is_copy);
+    defer j_env.releaseStringUTFChars(text, c_text);
+    var rep_copy: bool = false;
+    const c_rep = jstrToC(&j_env, replacement, &rep_copy);
+    defer j_env.releaseStringUTFChars(replacement, c_rep);
+    var acc_copy: bool = false;
+    var acc_owned: bool = false;
+    const c_acc = nullableCStr(&j_env, accepted, &acc_copy, &acc_owned);
+    defer releaseNullableCStr(&j_env, accepted, c_acc, acc_owned);
+    const json = spell_ffi.byakaron_spell_fix(session.spell_engine, c_text, c_acc, @intCast(start), @intCast(end), c_rep) orelse return null;
+    defer ffi.byakaron_string_free(json);
+    return j_env.newStringUTF(json);
+}
+
+/// Every misspelled word with a suggestion replaced: JSON `{text,fixed,issues}`, or null.
+export fn Java_com_byakaron_engine_ByakaronEngine_nativeSpellFixAll(
+    env: *jni.cjni.JNIEnv,
+    thiz: jni.jobject,
+    handle: jni.jlong,
+    text: jni.jstring,
+    accepted: jni.jstring,
+) callconv(.c) jni.jstring {
+    _ = thiz;
+    const j_env = jni.JNIEnv.warp(env);
+    if (handle == 0 or text == null or j_env.isSameObject(text, null)) return null;
+    const session = sessionFromHandle(handle);
+    if (session.spell_engine == null) return null;
+    var is_copy: bool = false;
+    const c_text = jstrToC(&j_env, text, &is_copy);
+    defer j_env.releaseStringUTFChars(text, c_text);
+    var acc_copy: bool = false;
+    var acc_owned: bool = false;
+    const c_acc = nullableCStr(&j_env, accepted, &acc_copy, &acc_owned);
+    defer releaseNullableCStr(&j_env, accepted, c_acc, acc_owned);
+    const json = spell_ffi.byakaron_spell_fix_all(session.spell_engine, c_text, c_acc) orelse return null;
+    defer ffi.byakaron_string_free(json);
+    return j_env.newStringUTF(json);
+}
+
+/// Words in `text` (byakaron_count_words). No session needed.
+export fn Java_com_byakaron_engine_ByakaronEngine_nativeCountWords(env: *jni.cjni.JNIEnv, thiz: jni.jobject, text: jni.jstring) callconv(.c) jni.jint {
+    _ = thiz;
+    const j_env = jni.JNIEnv.warp(env);
+    if (text == null or j_env.isSameObject(text, null)) return 0;
+    var is_copy: bool = false;
+    const c_text = jstrToC(&j_env, text, &is_copy);
+    defer j_env.releaseStringUTFChars(text, c_text);
+    return @intCast(@min(spell_ffi.byakaron_count_words(c_text), std.math.maxInt(jni.jint)));
+}
+
+/// Characters (code points) in `text` (byakaron_count_characters). No session needed.
+export fn Java_com_byakaron_engine_ByakaronEngine_nativeCountCharacters(env: *jni.cjni.JNIEnv, thiz: jni.jobject, text: jni.jstring) callconv(.c) jni.jint {
+    _ = thiz;
+    const j_env = jni.JNIEnv.warp(env);
+    if (text == null or j_env.isSameObject(text, null)) return 0;
+    var is_copy: bool = false;
+    const c_text = jstrToC(&j_env, text, &is_copy);
+    defer j_env.releaseStringUTFChars(text, c_text);
+    return @intCast(@min(spell_ffi.byakaron_count_characters(c_text), std.math.maxInt(jni.jint)));
+}
+
 /// 1 if word is in lexicon, 0 if unknown, -1 on error / no DB.
 export fn Java_com_byakaron_engine_ByakaronEngine_nativeIsCorrect(
     env: *jni.cjni.JNIEnv,

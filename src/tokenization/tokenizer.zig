@@ -327,6 +327,33 @@ pub const Tokenizer = struct {
         return words.toOwnedSlice();
     }
 
+    /// A Bangla word token and where it is in the text (UTF-8 byte offset).
+    pub const WordSpan = struct {
+        /// A slice of the text, as written (not normalized).
+        value: []const u8,
+        start: usize,
+
+        pub fn end(self: WordSpan) usize {
+            return self.start + self.value.len;
+        }
+    };
+
+    /// The Bangla words of `text` with their byte offsets, in order: the same
+    /// words `wordsFromText` returns, before normalization. Caller owns the slice.
+    pub fn wordSpans(allocator: std.mem.Allocator, text: []const u8) ![]const WordSpan {
+        var tokenizer = Tokenizer.init(text, allocator);
+        defer tokenizer.deinit();
+        if (tokenizer.ast == null) _ = try tokenizer.parse();
+
+        var spans: std.ArrayList(WordSpan) = .empty;
+        errdefer spans.deinit(allocator);
+        for (tokenizer.ast.?.tokens) |para| for (para.tokens) |sent| for (sent.tokens) |token| {
+            if (token.kind != .word) continue;
+            try spans.append(allocator, .{ .value = token.value, .start = @intFromPtr(token.value.ptr) - @intFromPtr(text.ptr) });
+        };
+        return spans.toOwnedSlice(allocator);
+    }
+
     /// Parse `text` and return Bangla word tokens (optionally nukta-normalized).
     /// Caller owns the returned slice; when `normalize`, also owns each string.
     pub fn wordsFromText(allocator: std.mem.Allocator, text: []const u8, options: GetWordOptions) ![]const []const u8 {

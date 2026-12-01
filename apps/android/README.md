@@ -10,6 +10,13 @@ spelling corrections, settings) lives in the Zig core behind the JNI bridge in
 `src/ffi/jni.zig` (class `com.byakaron.engine.ByakaronEngine`). The app only maps
 key events to the composer and draws what it returns.
 
+The spell check home is the same: finding misspelled words and where they are,
+the personal dictionary and ignored words, fixing one or all of them, and the
+word and character counts are the core's `src/Spell/Proofread.zig`
+(`nativeSpellIssues`, `nativeSpellFix`, `nativeSpellFixAll`, `nativeCountWords`,
+`nativeCountCharacters`), shared with the iOS app. The app keeps only what is
+its own: the IME composing span and phonetic typing.
+
 ## Clone
 
 ```sh
