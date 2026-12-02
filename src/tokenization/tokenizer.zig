@@ -606,7 +606,7 @@ pub const Tokenizer = struct {
         defer if (!para_success) sentence_list.deinit();
 
         while (self.position < end or self.peekedTokenInRange(end)) {
-            const sentence = try self.parseSentence();
+            const sentence = try self.parseSentence(end);
             if (sentence) |s| {
                 try sentence_list.append(s);
             } else if (!self.peekedTokenInRange(end)) {
@@ -635,7 +635,11 @@ pub const Tokenizer = struct {
         };
     }
 
-    fn parseSentence(self: *Tokenizer) !?SentenceNode {
+    /// One sentence of the paragraph ending at byte `end`. It stops there even
+    /// without a delimiter: running on, a paragraph with no । took the next
+    /// paragraph's words, which that paragraph then parsed again, so
+    /// `wordSpans` gave them twice and the iOS spell check home crashed.
+    fn parseSentence(self: *Tokenizer, end: usize) !?SentenceNode {
         var word_list = std.array_list.Managed(WordNode).init(self.allocator);
         var sent_start = self.position;
         var sent_success = false;
@@ -643,13 +647,14 @@ pub const Tokenizer = struct {
 
         // Skip leading whitespace
         while (self.peek()) |token| {
-            if (token.kind == .whitespace) {
+            if (token.kind == .whitespace and self.tokenOffset(token) < end) {
                 _ = try self.next();
             } else break;
         }
 
         // Check if we're at the end
-        if (self.peek() == null) return null;
+        const first = self.peek() orelse return null;
+        if (self.tokenOffset(first) >= end) return null;
 
         // The current (peeked) token is already one step ahead of
         // `self.position`, so derive the sentence start from the token's slice
@@ -659,9 +664,10 @@ pub const Tokenizer = struct {
             sent_start = @intFromPtr(token.value.ptr) - @intFromPtr(self.input.ptr);
         }
 
-        // Process words until we hit a sentence delimiter or end of input
+        // Process words until we hit a sentence delimiter or the paragraph's end
         var had_content = false;
         while (self.peek()) |token| {
+            if (self.tokenOffset(token) >= end) break;
             if (isDelimiter(token)) {
                 if (had_content) {
                     _ = try self.next(); // consume the delimiter
@@ -1075,4 +1081,22 @@ test "performance test - should handle large text quickly" {
     std.log.debug("tokenizer: {d:.2}ms per 1000 chars ({d} chars, {d} runs)", .{ avg_execution_time_per_thousand_chars, large_text.items.len, NUM_RUNS });
 
     try std.testing.expect(avg_execution_time_per_thousand_chars < ALLOWED_TIME_PER_THOUSAND_CHARS);
+}
+
+test "wordSpans: each word once, in order, across blank lines and paragraphs without ।" {
+    const cases = [_]struct { text: []const u8, words: []const []const u8 }{
+        .{ .text = "আমি\n\nতুমি", .words = &.{ "আমি", "তুমি" } },
+        .{ .text = "আমি \n\n\nতুমি", .words = &.{ "আমি", "তুমি" } },
+        .{ .text = "সুন্দর তো। \n\nঅনেক শুধর \n\n\nআমাদে", .words = &.{ "সুন্দর", "তো", "অনেক", "শুধর", "আমাদে" } },
+        .{ .text = "এক দুই\nতিন", .words = &.{ "এক", "দুই", "তিন" } },
+    };
+    for (cases) |c| {
+        const spans = try Tokenizer.wordSpans(std.testing.allocator, c.text);
+        defer std.testing.allocator.free(spans);
+        try std.testing.expectEqual(c.words.len, spans.len);
+        for (spans, c.words, 0..) |sp, w, i| {
+            try std.testing.expectEqualStrings(w, sp.value);
+            if (i > 0) try std.testing.expect(sp.start >= spans[i - 1].start + spans[i - 1].value.len);
+        }
+    }
 }

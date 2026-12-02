@@ -229,7 +229,12 @@ const Utf16Cursor = struct {
     units: usize = 0,
 
     fn at(self: *Utf16Cursor, byte: usize) usize {
-        std.debug.assert(byte >= self.byte);
+        // Asked to go back (words out of order): count again from the start
+        // rather than read past the text, which crashed release builds.
+        if (byte < self.byte) {
+            self.byte = 0;
+            self.units = 0;
+        }
         for (self.text[self.byte..byte]) |b| {
             // One unit per character's first byte, two for a 4-byte (non-BMP) one;
             // modified UTF-8's 3-byte surrogates count one each, as they should.
