@@ -30,6 +30,8 @@
     .{ .typed = "gelo", .suggestions = "গেলো", .phonetic = "গেল" },
     .{ .typed = "hoyto", .suggestions = "হয়তো", .phonetic = "হয়ত" },
     .{ .typed = "keno", .suggestions = "কেন", .phonetic = "কেন" },
+    .{ .typed = "holo", .suggestions = "হলো", .phonetic = "হল" },
+    .{ .typed = "bolo", .suggestions = "বলো", .phonetic = "বল" },
     .{ .typed = "amader", .suggestions = "আমাদের", .phonetic = "আমাদের" },
     .{ .typed = "amadero", .suggestions = "আমাদেরও", .phonetic = "আমাদের" },
     .{ .typed = "amaderO", .suggestions = "আমাদেরও", .phonetic = "আমাদেরো" },

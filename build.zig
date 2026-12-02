@@ -332,6 +332,30 @@ pub fn build(b: *std.Build) !void {
         const run_cmd = b.addRunArtifact(exe);
         run_cmd.addPassthruArgs();
         cli.dev.add(b, "repl", "The engine's REPL (zig-out/bin/repl)").dependOn(&run_cmd.step);
+
+        // How well corrections recover key slips, each KeySlip setting off and
+        // on, over Byakaron.db (src/KeySlipEval.zig; args: [words] [seed]).
+        const eval = b.addExecutable(.{
+            .name = "key-slip-eval",
+            .root_module = b.createModule(.{
+                .root_source_file = b.path("src/KeySlipEval.zig"),
+                .target = target,
+                .optimize = optimize,
+                .link_libc = true,
+                .imports = &.{
+                    .{ .name = "zx", .module = zx_mod },
+                    .{ .name = "spell", .module = spell_mod },
+                    .{ .name = "key_slip", .module = engine.key_slip },
+                    .{ .name = "autocomplete_mem", .module = autocomplete_mem_mod },
+                    .{ .name = "transliteration", .module = transliteration_mod },
+                    .{ .name = "composer", .module = composer_mod },
+                },
+            }),
+        });
+        const eval_run = b.addRunArtifact(eval);
+        eval_run.addFileArg(spell_db);
+        eval_run.addPassthruArgs();
+        cli.e2e.add(b, "key-slips", "Key-slip corrections measured over Byakaron.db (args: [words] [seed])").dependOn(&eval_run.step);
     }
 
     // macOS app (apps/macos) through its Xcode project. The build graph provides
@@ -475,14 +499,23 @@ pub fn build(b: *std.Build) !void {
             .imports = &.{.{ .name = "autocomplete", .module = web_autocomplete }},
         });
         web_autocomplete_mem.addAnonymousImport("lexicon", .{ .root_source_file = avro.lexicon });
-        const web_composer = b.createModule(.{
-            .root_source_file = b.path("src/Composer.zig"),
-            .imports = &.{
-                .{ .name = "autocomplete", .module = web_autocomplete },
-                .{ .name = "autocomplete_mem", .module = web_autocomplete_mem },
-                .{ .name = "build_info", .module = buildInfo(b) },
-            },
-        });
+        // The composer twice: the server's shares `key_slip` with the engine's
+        // `spell`, the client wasm has its own.
+        const web_key_slip = b.createModule(.{ .root_source_file = b.path("src/KeySlip.zig") });
+        var web_composers: [2]*std.Build.Module = undefined;
+        for (&web_composers, [_]*std.Build.Module{ web_key_slip, engine.key_slip }) |*m, key_slip| {
+            m.* = b.createModule(.{
+                .root_source_file = b.path("src/Composer.zig"),
+                .imports = &.{
+                    .{ .name = "autocomplete", .module = web_autocomplete },
+                    .{ .name = "autocomplete_mem", .module = web_autocomplete_mem },
+                    .{ .name = "key_slip", .module = key_slip },
+                    .{ .name = "build_info", .module = buildInfo(b) },
+                },
+            });
+        }
+        const web_composer = web_composers[0];
+        const web_server_composer = web_composers[1];
 
         const web_exe = b.addExecutable(.{
             .name = "web",
@@ -499,7 +532,7 @@ pub fn build(b: *std.Build) !void {
                     .{ .name = "autocomplete", .module = web_autocomplete },
                     .{ .name = "autocomplete_mem", .module = web_autocomplete_mem },
                     .{ .name = "transliteration", .module = web_transliteration },
-                    .{ .name = "composer", .module = web_composer },
+                    .{ .name = "composer", .module = web_server_composer },
                     .{ .name = "strings", .module = web_strings },
                 },
             }),
@@ -615,7 +648,7 @@ pub fn build(b: *std.Build) !void {
         test_step.dependOn(&tests_run.step);
         // A test build runs only its root module's tests, so every module gets
         // its own, all through test/runner.zig so each test is listed.
-        for ([_]*std.Build.Module{ t_mod, transliteration_mod, tokenization_mod, spell_mod, autocomplete_mod, autocomplete_mem_mod, composer_mod }) |m| {
+        for ([_]*std.Build.Module{ t_mod, transliteration_mod, tokenization_mod, engine.key_slip, spell_mod, autocomplete_mod, autocomplete_mem_mod, composer_mod }) |m| {
             addTestRun(b, tests_run, m);
         }
         // Every locale file has every key (src/locale/Locale.zig).
@@ -757,6 +790,7 @@ const Engine = struct {
     zx: *std.Build.Module,
     tokenization: *std.Build.Module,
     spell: *std.Build.Module,
+    key_slip: *std.Build.Module,
     autocomplete: *std.Build.Module,
     autocomplete_mem: *std.Build.Module,
     transliteration: *std.Build.Module,
@@ -834,12 +868,21 @@ fn addEngine(
         .optimize = optimize,
     });
 
+    // QWERTY key slips (no dependencies): Spell's layout confusions, the
+    // composer's slip corrections.
+    const key_slip_mod = module(b, exported, "key_slip", .{
+        .root_source_file = b.path("src/KeySlip.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
     const spell_mod = module(b, exported, "spell", .{
         .root_source_file = b.path("src/Spell.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
             .{ .name = "tokenization", .module = tokenization_mod },
+            .{ .name = "key_slip", .module = key_slip_mod },
         },
     });
 
@@ -875,6 +918,7 @@ fn addEngine(
         .imports = &.{
             .{ .name = "autocomplete", .module = autocomplete_mod },
             .{ .name = "autocomplete_mem", .module = autocomplete_mem_mod },
+            .{ .name = "key_slip", .module = key_slip_mod },
             .{ .name = "build_info", .module = buildInfo(b) },
         },
     });
@@ -904,6 +948,7 @@ fn addEngine(
         .zx = zx_mod,
         .tokenization = tokenization_mod,
         .spell = spell_mod,
+        .key_slip = key_slip_mod,
         .autocomplete = autocomplete_mod,
         .autocomplete_mem = autocomplete_mem_mod,
         .transliteration = transliteration_mod,

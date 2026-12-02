@@ -412,6 +412,11 @@ pub const ComposerHandle = struct {
     /// C strings handed out by the last call (state, commit, …).
     out: std.heap.ArenaAllocator,
     out_ptrs: std.ArrayList([*:0]const u8) = .empty,
+    /// `delete` of the last key or pick result (in `out`).
+    last_delete: [*:0]const u8 = "",
+    /// The platform's English dictionary (byakaron_composer_set_english_dictionary).
+    english_contains: ?ByakaronEnglishContains = null,
+    english_userdata: ?*anyopaque = null,
 };
 
 pub const ByakaronKeyResult = extern struct {
@@ -438,9 +443,10 @@ pub const ByakaronComposerState = extern struct {
 
 // ── Next-word predictions (embedded, no database) ─────────────────────────────
 
-const NextWords = struct { word: []const u8, next: []const []const u8 };
-/// Byte-sorted by `word`; `zig build gen -- next-words` regenerates it.
-const next_words: []const NextWords = @import("next_words.zon");
+/// The composer's table (one copy in the library): byte-sorted by `word`;
+/// `zig build gen -- next-words` regenerates it.
+const NextWords = Composer.NextWords;
+const next_words = Composer.next_words;
 
 /// Up to `max_out` words that most often follow `previous` in the Wikipedia
 /// corpus, most likely first, into `out` (static strings: do not free).
@@ -541,13 +547,69 @@ fn outString(h: *ComposerHandle, s: []const u8) [*:0]const u8 {
 }
 
 fn keyResult(h: *ComposerHandle, outcome: anyerror!Composer.Outcome) ByakaronKeyResult {
+    h.last_delete = "";
     const o = outcome catch return .{ .handled = 0, .commit = "" };
+    if (o.delete.len > 0) h.last_delete = outString(h, o.delete);
     return .{ .handled = @intFromBool(o.handled), .commit = outString(h, o.commit) };
+}
+
+/// The text to delete right before the cursor, before inserting `commit`, for
+/// the last key or pick result: an autocorrection Backspace undid, or the word
+/// before fixed. "" for none; only ever set after
+/// `byakaron_composer_set_can_delete(composer, 1)`. Valid until the next call.
+pub export fn byakaron_composer_last_delete(composer: ?*ComposerHandle) [*:0]const u8 {
+    const h = composer orelse return "";
+    return h.last_delete;
+}
+
+/// Tell the composer the keyboard can delete text right before the cursor
+/// (`byakaron_composer_last_delete`): Backspace right after an autocorrection
+/// then puts back what was typed, and `fix_previous_word` can work.
+pub export fn byakaron_composer_set_can_delete(composer: ?*ComposerHandle, can: c_int) void {
+    const h = composer orelse return;
+    h.composer.can_delete = can != 0;
+}
+
+/// Asks the platform's English dictionary whether `word` (`len` bytes of
+/// lowercase ASCII letters, not NUL-terminated) is a word: 1 for yes, 0 for
+/// no, -1 when it cannot tell yet (the built-in list answers).
+pub const ByakaronEnglishContains = *const fn (userdata: ?*anyopaque, word: [*]const u8, len: usize) callconv(.c) c_int;
+
+/// The platform's own English dictionary, for `english_words` and keeping
+/// English from being autocorrected: UITextChecker, NSSpellChecker, the
+/// Android keyboard's. Called on the thread that drives the composer, during
+/// its calls. Null `contains`: the built-in list of common words.
+pub export fn byakaron_composer_set_english_dictionary(composer: ?*ComposerHandle, contains: ?ByakaronEnglishContains, userdata: ?*anyopaque) void {
+    const h = composer orelse return;
+    h.english_contains = contains;
+    h.english_userdata = userdata;
+    h.composer.setEnglishDictionary(if (contains != null) .{ .ctx = h, .contains = englishContains } else null);
+}
+
+fn englishContains(ctx: ?*anyopaque, word: []const u8) ?bool {
+    const h: *ComposerHandle = @ptrCast(@alignCast(ctx.?));
+    const f = h.english_contains orelse return null;
+    const answer = f(h.english_userdata, word.ptr, word.len);
+    return if (answer < 0) null else answer > 0;
 }
 
 /// One key. `kind` is a BYAKARON_KEY_* value, `ch` the ASCII character for
 /// BYAKARON_KEY_CHAR, `modifiers` BYAKARON_MOD_* bits.
 pub export fn byakaron_composer_key(composer: ?*ComposerHandle, kind: c_int, ch: c_uint, modifiers: c_uint) ByakaronKeyResult {
+    return composerKey(composer, kind, ch, modifiers, null);
+}
+
+/// `byakaron_composer_key` from a touch keyboard: `dx`, `dy` are where the tap
+/// landed on the key (KeySlip.Touch). Non-finite values count as unknown.
+pub export fn byakaron_composer_key_at(composer: ?*ComposerHandle, kind: c_int, ch: c_uint, modifiers: c_uint, dx: f32, dy: f32) ByakaronKeyResult {
+    const touch: ?Composer.KeySlip.Touch = if (std.math.isFinite(dx) and std.math.isFinite(dy))
+        .{ .dx = std.math.clamp(dx, -1, 1), .dy = std.math.clamp(dy, -1, 1) }
+    else
+        null;
+    return composerKey(composer, kind, ch, modifiers, touch);
+}
+
+fn composerKey(composer: ?*ComposerHandle, kind: c_int, ch: c_uint, modifiers: c_uint, touch: ?Composer.KeySlip.Touch) ByakaronKeyResult {
     const h = composer orelse return .{ .handled = 0, .commit = "" };
     resetOut(h);
     const k: Composer.Key = switch (kind) {
@@ -571,7 +633,7 @@ pub export fn byakaron_composer_key(composer: ?*ComposerHandle, kind: c_int, ch:
         .alt = modifiers & BYAKARON_MOD_ALT != 0,
         .meta = modifiers & BYAKARON_MOD_META != 0,
     };
-    return keyResult(h, h.composer.key(k, mods));
+    return keyResult(h, h.composer.keyAt(k, mods, touch));
 }
 
 /// Choose the `index`th candidate of the current page (a click) and commit it.

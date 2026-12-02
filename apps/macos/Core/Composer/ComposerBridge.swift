@@ -90,3 +90,22 @@ extension ByakaronKeyResult {
         return String(cString: commit)
     }
 }
+
+/// macOS's English dictionary (NSSpellChecker, the one every app checks
+/// spelling with), for the composer to tell English typed as English.
+enum SystemEnglish {
+    /// Use it in `composer`.
+    static func attach(to composer: OpaquePointer) {
+        byakaron_composer_set_english_dictionary(composer, contains, nil)
+    }
+
+    /// byakaron_composer_set_english_dictionary: 1 when `word` is spelled right.
+    private static let contains: ByakaronEnglishContains = { _, word, len in
+        guard let word,
+              let text = String(bytes: UnsafeRawBufferPointer(start: word, count: len), encoding: .ascii)
+        else { return -1 }
+        let wrong = NSSpellChecker.shared.checkSpelling(
+            of: text, startingAt: 0, language: "en", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil)
+        return wrong.location == NSNotFound ? 1 : 0
+    }
+}

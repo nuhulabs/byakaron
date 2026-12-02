@@ -1044,6 +1044,8 @@ export fn Java_com_byakaron_engine_ByakaronEngine_nativeFreeString(
 //   private external fun nativeComposerRefresh(handle: Long)
 //   private external fun nativeComposerState(handle: Long): Array<String>
 //   private external fun nativeComposerPollUpdate(handle: Long): Boolean
+//   private external fun nativeComposerLastDelete(handle: Long): String?
+//   private external fun nativeComposerSetCanDelete(handle: Long, can: Boolean)
 //   private external fun nativeSettingsGet(handle: Long): String?
 //   private external fun nativeSettingsSet(handle: Long, json: String): Int
 //   private external fun nativeUserdictGet(handle: Long): String?
@@ -1068,6 +1070,11 @@ const JniComposer = struct {
     updated: std.atomic.Value(bool) = .init(false),
     /// `handled` of the last key/pick result.
     last_handled: bool = false,
+    /// The keyboard's English dictionary: ByakaronEngine.isEnglishWord on
+    /// `english_engine` (a global ref), asked through `vm`.
+    vm: ?*jni.cjni.JavaVM = null,
+    english_engine: jni.jobject = null,
+    english_method: jni.cjni.jmethodID = null,
 };
 
 fn composerFromHandle(handle: jni.jlong) ?*JniComposer {
@@ -1133,12 +1140,12 @@ export fn Java_com_byakaron_engine_ByakaronEngine_nativeComposerDestroy(
     thiz: jni.jobject,
     handle: jni.jlong,
 ) callconv(.c) void {
-    _ = env;
     _ = thiz;
     const jc = composerFromHandle(handle) orelse return;
     // Destroying the composer joins the corrector thread, so no callback can
     // touch `jc` afterwards.
     ffi.byakaron_composer_destroy(jc.composer);
+    if (jc.english_engine != null) env.*.*.DeleteGlobalRef.?(env, jc.english_engine);
     std.heap.c_allocator.destroy(jc);
 }
 
@@ -1156,6 +1163,102 @@ export fn Java_com_byakaron_engine_ByakaronEngine_nativeComposerKey(
     const jc = composerFromHandle(handle) orelse return null;
     const r = ffi.byakaron_composer_key(jc.composer, kind, @bitCast(ch), @bitCast(mods));
     return keyResultToJava(&j_env, jc, r);
+}
+
+/// nativeComposerKey with where the tap landed on its key (see
+/// byakaron_composer_key_at); NaN for unknown.
+export fn Java_com_byakaron_engine_ByakaronEngine_nativeComposerKeyAt(
+    env: *jni.cjni.JNIEnv,
+    thiz: jni.jobject,
+    handle: jni.jlong,
+    kind: jni.jint,
+    ch: jni.jint,
+    mods: jni.jint,
+    dx: jni.jfloat,
+    dy: jni.jfloat,
+) callconv(.c) jni.jstring {
+    _ = thiz;
+    const j_env = jni.JNIEnv.warp(env);
+    const jc = composerFromHandle(handle) orelse return null;
+    const r = ffi.byakaron_composer_key_at(jc.composer, kind, @bitCast(ch), @bitCast(mods), dx, dy);
+    return keyResultToJava(&j_env, jc, r);
+}
+
+/// Text to delete right before the cursor (before inserting the commit) for
+/// the last key or pick, or null: see byakaron_composer_last_delete.
+export fn Java_com_byakaron_engine_ByakaronEngine_nativeComposerLastDelete(
+    env: *jni.cjni.JNIEnv,
+    thiz: jni.jobject,
+    handle: jni.jlong,
+) callconv(.c) jni.jstring {
+    _ = thiz;
+    const j_env = jni.JNIEnv.warp(env);
+    const jc = composerFromHandle(handle) orelse return null;
+    const d = ffi.byakaron_composer_last_delete(jc.composer);
+    if (d[0] == 0) return null;
+    return j_env.newStringUTF(d);
+}
+
+/// The keyboard applies nativeComposerLastDelete (byakaron_composer_set_can_delete).
+export fn Java_com_byakaron_engine_ByakaronEngine_nativeComposerSetCanDelete(
+    env: *jni.cjni.JNIEnv,
+    thiz: jni.jobject,
+    handle: jni.jlong,
+    can: jni.jboolean,
+) callconv(.c) void {
+    _ = env;
+    _ = thiz;
+    const jc = composerFromHandle(handle) orelse return;
+    ffi.byakaron_composer_set_can_delete(jc.composer, @intFromBool(can != 0));
+}
+
+/// Tell English typed as English by the keyboard's English dictionary:
+/// `thiz.isEnglishWord(String): Int` (1 yes, 0 no, -1 not loaded yet), called
+/// during the composer's calls on this thread.
+export fn Java_com_byakaron_engine_ByakaronEngine_nativeComposerSetEnglishDictionary(
+    env: *jni.cjni.JNIEnv,
+    thiz: jni.jobject,
+    handle: jni.jlong,
+) callconv(.c) void {
+    const jc = composerFromHandle(handle) orelse return;
+    const e = env.*.*;
+    var vm: ?*jni.cjni.JavaVM = null;
+    if (e.GetJavaVM.?(env, &vm) != jni.cjni.JNI_OK) return;
+    const class = e.GetObjectClass.?(env, thiz);
+    defer e.DeleteLocalRef.?(env, class);
+    const method = e.GetMethodID.?(env, class, "isEnglishWord", "(Ljava/lang/String;)I");
+    if (method == null) {
+        e.ExceptionClear.?(env);
+        return;
+    }
+    if (jc.english_engine != null) e.DeleteGlobalRef.?(env, jc.english_engine);
+    jc.vm = vm;
+    jc.english_engine = e.NewGlobalRef.?(env, thiz);
+    jc.english_method = method;
+    ffi.byakaron_composer_set_english_dictionary(jc.composer, englishContains, jc);
+}
+
+fn englishContains(userdata: ?*anyopaque, word: [*]const u8, len: usize) callconv(.c) c_int {
+    const jc: *JniComposer = @ptrCast(@alignCast(userdata orelse return -1));
+    const vm = jc.vm orelse return -1;
+    var raw: ?*jni.cjni.JNIEnv = null;
+    if (vm.*.*.GetEnv.?(vm, @ptrCast(&raw), jni.cjni.JNI_VERSION_1_6) != jni.cjni.JNI_OK) return -1;
+    const env = raw orelse return -1;
+    const e = env.*.*;
+    var buf: [64:0]u8 = undefined;
+    if (len >= buf.len) return -1;
+    @memcpy(buf[0..len], word[0..len]);
+    buf[len] = 0;
+    const jword = e.NewStringUTF.?(env, &buf);
+    if (jword == null) return -1;
+    defer e.DeleteLocalRef.?(env, jword);
+    var args = [_]jni.cjni.jvalue{.{ .l = jword }};
+    const answer = e.CallIntMethodA.?(env, jc.english_engine, jc.english_method, &args);
+    if (e.ExceptionCheck.?(env) != 0) {
+        e.ExceptionClear.?(env);
+        return -1;
+    }
+    return answer;
 }
 
 /// Whether the last nativeComposerKey / nativeComposerPick consumed the key.

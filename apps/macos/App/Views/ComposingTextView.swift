@@ -5,17 +5,22 @@ import AppKit
 /// `ByakaronSettings.dataDirectory`), so the keyboard's typing and suggestions
 /// can be tried here without installing it and logging out. Main thread only.
 enum AppComposer {
-    static let handle: OpaquePointer? = ByakaronSettings.openComposer(
-        spellDB: Bundle.main.url(forResource: "Byakaron", withExtension: "db")?.path,
-        onUpdate: { _ in
-            // Spelling corrections arrived on the composer's worker thread.
-            DispatchQueue.main.async {
-                guard let handle = AppComposer.handle else { return }
-                byakaron_composer_refresh(handle)
-                ComposingTextView.active?.redraw()
+    static let handle: OpaquePointer? = {
+        let handle = ByakaronSettings.openComposer(
+            spellDB: Bundle.main.url(forResource: "Byakaron", withExtension: "db")?.path,
+            onUpdate: { _ in
+                // Spelling corrections arrived on the composer's worker thread.
+                DispatchQueue.main.async {
+                    guard let handle = AppComposer.handle else { return }
+                    byakaron_composer_refresh(handle)
+                    ComposingTextView.active?.redraw()
+                }
             }
-        }
-    )
+        )
+        // English typed as English, by the system's English dictionary.
+        if let handle { SystemEnglish.attach(to: handle) }
+        return handle
+    }()
 }
 
 /// An `NSTextView` that, while `avroTyping` is on, sends key events to the

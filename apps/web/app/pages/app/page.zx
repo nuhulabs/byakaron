@@ -524,13 +524,25 @@ fn flushBlobs() void {
 
 const WebCorrector = struct {
     pending: bool = false,
+    /// Answers to queries with key slips, by `slipKey` (owned). Kept apart
+    /// from `spell_cache`: they are the keyboard's, not the checker's.
+    slip_answers: std.StringHashMapUnmanaged([]const []const u8) = .empty,
+    /// The key of the slip query in flight (owned).
+    slip_pending: ?[]u8 = null,
 
+    const max_slip_answers = 1000;
+
+    /// `/api/spell` ranks the key slips with Byakaron.db, as native keyboards
+    /// do, so the composer may autocorrect with them. Layout confusions are
+    /// not sent.
     fn corrector(self: *WebCorrector) Composer.Corrector {
-        return .{ .ctx = self, .vtable = &.{ .get = get } };
+        return .{ .ctx = self, .vtable = &.{ .get = get }, .takes_slips = true };
     }
 
-    fn get(ctx: *anyopaque, word: []const u8) ?[]const []const u8 {
+    fn get(ctx: *anyopaque, query: Composer.Corrector.Query) ?[]const []const u8 {
         const self: *WebCorrector = @ptrCast(@alignCast(ctx));
+        if (query.slips.len > 0) return getSlips(self, query);
+        const word = query.word;
         if (spell_cache.lookup(word)) |r| {
             const fixes = zx.allocator.alloc([]const u8, r.suggestions.len) catch return null;
             for (r.suggestions, fixes) |sg, *f| f.* = sg.word;
@@ -541,7 +553,76 @@ const WebCorrector = struct {
         return null;
     }
 };
+fn slipKey(query: Composer.Corrector.Query) ![]u8 {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(zx.allocator);
+    try out.appendSlice(zx.allocator, query.word);
+    for (query.slips) |sl| try out.print(zx.allocator, "\x1f{s}\x1e{d}", .{ sl.word, sl.milli });
+    return out.toOwnedSlice(zx.allocator);
+}
+
+fn getSlips(self: *WebCorrector, query: Composer.Corrector.Query) ?[]const []const u8 {
+    const key = slipKey(query) catch return null;
+    if (self.slip_answers.get(key)) |fixes| {
+        zx.allocator.free(key);
+        return fixes;
+    }
+    if (self.pending) {
+        zx.allocator.free(key);
+        return null;
+    }
+    const slips = zx.allocator.alloc(schema.Slip, query.slips.len) catch {
+        zx.allocator.free(key);
+        return null;
+    };
+    defer zx.allocator.free(slips);
+    for (query.slips, slips) |sl, *d| d.* = .{ .word = sl.word, .milli = sl.milli };
+    self.pending = requestSpell(.{ .words = &.{query.word}, .slips = slips }, onSlipCorrections);
+    if (self.pending) self.slip_pending = key else zx.allocator.free(key);
+    return null;
+}
+
 var web_corrector: WebCorrector = .{};
+
+fn onSlipCorrections(_: void, result: zx.http.Client.Error!zx.http.Client.Result) void {
+    web_corrector.pending = false;
+    const key = web_corrector.slip_pending orelse return;
+    web_corrector.slip_pending = null;
+    const fixes = slipFixes(result) orelse {
+        zx.allocator.free(key);
+        return;
+    };
+    const answers = &web_corrector.slip_answers;
+    if (answers.count() >= WebCorrector.max_slip_answers) {
+        var it = answers.keyIterator();
+        while (it.next()) |k| zx.allocator.free(k.*);
+        answers.clearRetainingCapacity();
+    }
+    answers.put(zx.allocator, key, fixes) catch {
+        zx.allocator.free(key);
+        return;
+    };
+    const c = ensureComposer() orelse return;
+    if (!c.composing()) return;
+    c.refresh() catch return;
+    replaceWord(c.preedit());
+    zx.client.rerender();
+}
+
+/// The corrections in a slip query's answer (parsed into zx.allocator).
+fn slipFixes(result: zx.http.Client.Error!zx.http.Client.Result) ?[]const []const u8 {
+    const r = result catch return null;
+    if (r.status.class() != .success) return null;
+    const parsed = zx.util.zxon.parse(schema.Response, zx.allocator, r.body, .{}) catch return null;
+    if (parsed.results.len == 0) return null;
+    const one = parsed.results[0];
+    var out: std.ArrayList([]const u8) = .empty;
+    for (one.suggestions) |sg| {
+        if (std.mem.eql(u8, sg.word, one.token)) continue;
+        out.append(zx.allocator, sg.word) catch break;
+    }
+    return out.toOwnedSlice(zx.allocator) catch null;
+}
 
 fn onCorrections(_: void, result: zx.http.Client.Error!zx.http.Client.Result) void {
     web_corrector.pending = false;
@@ -639,9 +720,13 @@ fn nowMs() i64 {
 const FetchCallback = fn (void, zx.http.Client.Error!zx.http.Client.Result) void;
 
 fn requestWords(words: []const []const u8, comptime callback: FetchCallback) bool {
+    return requestSpell(.{ .words = words }, callback);
+}
+
+fn requestSpell(request: schema.Request, comptime callback: FetchCallback) bool {
     var body: std.Io.Writer.Allocating = .init(zx.allocator);
     defer body.deinit();
-    zx.util.zxon.serialize(schema.Request{ .words = words }, &body.writer, .{}) catch return false;
+    zx.util.zxon.serialize(request, &body.writer, .{}) catch return false;
     var client: zx.http.Client = .{ .io = zx.Io.default(), .allocator = zx.allocator };
     // The browser copies the payload into JS `fetch()` synchronously.
     client.fetchThen(.{
@@ -709,11 +794,9 @@ pub fn SettingsPanel(ctx: *zx.ComponentContext) zx.Component {
             <div class={sectionClass(.typing)} role="tabpanel">
                 <h2 class="settings-title">{L.typing}</h2>
                 <p class="settings-hint">{L.typing_hint}</p>
-                <SettingRow name="suggestions" label={L.suggestions} hint={L.suggestions_hint} on={s.suggestions} />
-                <SettingRow name="spelling_corrections" label={L.spelling_corrections} hint={L.spelling_corrections_hint} on={s.spelling_corrections} />
-                <SettingRow name="learn_choices" label={L.learn_choices} hint={L.learn_choices_hint} on={s.learn_choices} />
-                <SettingRow name="bangla_digits" label={L.bangla_digits} hint={L.bangla_digits_hint} on={s.bangla_digits} />
-                <SettingRow name="newline_on_enter" label={L.newline_on_enter} hint={L.newline_on_enter_hint} on={s.newline_on_enter} />
+                {for (web_toggles) |f| (
+                    <SettingRow name={f.key} label={f.title[0]} hint={hintOf(f)} on={toggleOn(s, f.key)} />
+                )}
             </div>
             <div class={sectionClass(.candidates)} role="tabpanel">
                 <h2 class="settings-title">{L.candidates}</h2>
@@ -812,12 +895,37 @@ fn updateSettings(s: Composer.Settings) void {
     zx.client.rerender();
 }
 
+/// The on/off settings of the Typing section the web shows, in the shared
+/// manifest's order (src/Composer/Settings.zig), so a new setting appears here
+/// as in every other app.
+const web_toggles = blk: {
+    const Settings = Composer.Settings;
+    var list: []const Settings.Field = &.{};
+    for (Settings.manifest) |f| {
+        if (f.control == .toggle and f.section == 0 and f.shownOn(.web)) list = list ++ &[_]Settings.Field{f};
+    }
+    const final = list[0..list.len].*;
+    break :blk final;
+};
+
+fn hintOf(f: Composer.Settings.Field) []const u8 {
+    return if (f.hint) |h| h[0] else "";
+}
+
+/// The bool setting `key` of `s`.
+fn toggleOn(s: Composer.Settings, key: []const u8) bool {
+    inline for (web_toggles) |f| {
+        if (std.mem.eql(u8, f.key, key)) return @field(s, f.key);
+    }
+    return false;
+}
+
 fn onToggleSetting(e: zx.client.Event) void {
     const c = ensureComposer() orelse return;
     const name = e.value() orelse return;
     var s = c.settings;
-    inline for (.{ "suggestions", "spelling_corrections", "learn_choices", "bangla_digits", "newline_on_enter" }) |field| {
-        if (std.mem.eql(u8, name, field)) @field(s, field) = !@field(s, field);
+    inline for (web_toggles) |f| {
+        if (std.mem.eql(u8, name, f.key)) @field(s, f.key) = !@field(s, f.key);
     }
     updateSettings(s);
 }

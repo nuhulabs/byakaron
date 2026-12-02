@@ -145,6 +145,8 @@ pub const Candidates = struct {
     items: []const []const u8,
     /// Index into `items` to highlight.
     selected: usize,
+    /// `selected` is a choice the user made before (`select`), not Avro's.
+    remembered: bool = false,
 
     pub fn deinit(self: *Candidates) void {
         self.arena.deinit();
@@ -169,6 +171,7 @@ pub fn suggestWith(self: *AutoComplete, gpa: std.mem.Allocator, buffer: []const 
     const run = try self.compute(gpa, result.arena.allocator(), buffer, options);
     result.items = run.items;
     result.selected = run.selected;
+    result.remembered = run.remembered != null;
     return result;
 }
 
@@ -420,7 +423,88 @@ fn termList(
     }
 
     try keepTypedO(self, arena, term, list.items);
+    try self.addTypedO(gpa, arena, term, list);
     if (!listHas(list.items, parsed)) try list.append(arena, parsed);
+}
+
+/// The words a final typed `o` can make that the dictionary search does not
+/// find (its lexicon has হল but not হলো): `holo` is `hol` plus `o`, so each
+/// word `hol` spells, plus ো (হলো) or the particle ও (আমাদেরও), where that is
+/// a real word (`keepsO`). After a vowel only ও can follow (যদিও). A word that
+/// ends in a conjunct (জন্য, সত্য) is spoken with its inherent vowel, so the
+/// `o` typed after it is that vowel, not another (jonno stays জন্য).
+/// Each goes right after the word it extends: being a word says nothing of how
+/// often it is meant (কেনো is one, keno is still কেন), so Space keeps Avro's
+/// choice until the user picks it (learn_choices). But where Avro's own pick
+/// was that word plus the particle ও, the vowel sign goes first (holo: হলো).
+fn addTypedO(self: *AutoComplete, gpa: std.mem.Allocator, arena: std.mem.Allocator, term: []const u8, list: *std.ArrayList([]const u8)) !void {
+    if (term.len < 2 or term[term.len - 1] != 'o') return;
+    const base = term[0 .. term.len - 1];
+    const words = try self.baseList(gpa, arena, base, try self.transliterate(gpa, arena, base));
+    for (words[0..@min(words.len, typed_o_bases)]) |w| {
+        const ending = lastEnding(w) orelse continue;
+        const marks: []const []const u8 = switch (ending) {
+            .consonant => &.{ o_kar, o_vowel },
+            .vowel => &.{o_vowel},
+        };
+        // Right before `w` plus the particle when Avro's suffixes listed it
+        // (holo: হলও, ahead of হল by `keepTypedO`): after a consonant a sounded
+        // `o` is far more often its vowel sign. Else right after `w`, if listed.
+        const particle = try std.mem.concat(arena, u8, &.{ w, o_vowel });
+        var at: usize = list.items.len;
+        for (list.items, 0..) |item, i| {
+            if (ending == .consonant and std.mem.eql(u8, item, particle)) {
+                at = i;
+                break;
+            }
+            if (std.mem.eql(u8, item, w)) at = @min(at, i + 1);
+        }
+        for (marks) |mark| {
+            const word = try std.mem.concat(arena, u8, &.{ w, mark });
+            if (!keepsO(self, word) or listHas(list.items, word)) continue;
+            try list.insert(arena, at, word);
+            at += 1;
+        }
+    }
+}
+
+/// Words the `o`-less spelling is looked up for at most: its likeliest.
+const typed_o_bases = 6;
+
+const Ending = enum { consonant, vowel };
+
+/// `word` ends in a conjunct (জন্য, জন্ম, সত্য): consonant, hasanta, consonant.
+fn endsInConjunct(word: []const u8) bool {
+    var it = std.unicode.Utf8View.initUnchecked(word).iterator();
+    var prev: u21 = 0;
+    var last: u21 = 0;
+    while (it.nextCodepoint()) |cp| {
+        prev = last;
+        last = cp;
+    }
+    return prev == 0x09CD and isConsonant(last);
+}
+
+fn isConsonant(cp: u21) bool {
+    return (cp >= 0x0995 and cp <= 0x09B9) or (cp >= 0x09DC and cp <= 0x09DF);
+}
+
+/// How a Bangla word ends, for what a final `o` can add: a lone consonant, or a
+/// vowel (other than ো / ও, which a second `o` would be needed for). Null for
+/// a conjunct, a sign (ং ঃ ৎ ্) or anything not Bangla.
+fn lastEnding(word: []const u8) ?Ending {
+    var it = std.unicode.Utf8View.initUnchecked(word).iterator();
+    var prev: u21 = 0;
+    var last: u21 = 0;
+    while (it.nextCodepoint()) |cp| {
+        prev = last;
+        last = cp;
+    }
+    if (isConsonant(last)) return if (prev == 0x09CD) null else .consonant;
+    if (last == 0x09CB or last == 0x0993) return null; // ো ও
+    const vowel_sign = (last >= 0x09BE and last <= 0x09CC) or last == 0x09D7;
+    const vowel = last >= 0x0985 and last <= 0x0994;
+    return if (vowel_sign or vowel) .vowel else null;
 }
 
 /// A word typed with a final `o` (`jodio`, `bhalo`, `amadero`): a dictionary
@@ -428,7 +512,8 @@ fn termList(
 /// where it vanished as Avro's silent inherent vowel (যদি, ভাল, আমাদের). A word
 /// keeps the `o` if it ends in ো or ও and is a real word: in Avro's lexicon or
 /// in `o_words` (from the Wikipedia corpus). Anything else keeps Avro's order:
-/// `keno` stays কেন (কেনও is not a word), `jonno` জন্য (জন্মো is barely one).
+/// `keno` stays কেন (কেনও is not a word). Nor after a final conjunct, which is
+/// spoken with its vowel: `jonno` is জন্য, never জন্যও or জন্মো.
 /// With nothing in the dictionary, the transliteration is all there is, as
 /// before.
 fn keepTypedO(self: *AutoComplete, arena: std.mem.Allocator, term: []const u8, items: [][]const u8) !void {
@@ -442,6 +527,8 @@ fn keepTypedO(self: *AutoComplete, arena: std.mem.Allocator, term: []const u8, i
         for (items, 0..) |k, j| {
             if (placed[j] or j == i or !keepsO(self, k)) continue;
             if (!std.mem.startsWith(u8, k, w) or !isO(k[w.len..])) continue;
+            // A final conjunct is spoken with its vowel: that is the `o`.
+            if (endsInConjunct(w)) continue;
             out[n] = k;
             n += 1;
             placed[j] = true;
@@ -681,6 +768,16 @@ test "joinSuffix" {
 
 test "o_words is byte-sorted, for keepsO's binary search" {
     for (o_words[1..], o_words[0 .. o_words.len - 1]) |w, prev| try testing.expect(std.mem.order(u8, prev, w) == .lt);
+}
+
+test "lastEnding: a lone consonant, a vowel, or neither" {
+    try testing.expectEqual(Ending.consonant, lastEnding("হল").?);
+    try testing.expectEqual(Ending.vowel, lastEnding("যদি").?);
+    try testing.expectEqual(Ending.vowel, lastEnding("আমি").?);
+    try testing.expect(lastEnding("জন্য") == null);
+    try testing.expect(lastEnding("সত্য") == null);
+    try testing.expect(lastEnding("ভালো") == null);
+    try testing.expect(lastEnding("hol") == null);
 }
 
 test "levenshtein" {

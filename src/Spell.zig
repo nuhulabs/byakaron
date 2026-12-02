@@ -3,6 +3,7 @@ const Spell = @This();
 const std = @import("std");
 const builtin = @import("builtin");
 const tokenization = @import("tokenization");
+const KeySlip = @import("key_slip");
 
 const Tokenizer = tokenization.Tokenizer;
 
@@ -28,6 +29,13 @@ pub const DeleteLookupHit = struct {
     delete_key: []const u8,
     word: []const u8,
     frequency: i64,
+};
+
+/// A dictionary-word candidate one key slip from what was typed (see
+/// KeySlip.zig): the composer transliterates each slip, Spell looks it up.
+pub const Slip = struct {
+    word: []const u8,
+    milli: i64,
 };
 
 pub const ConfusionRule = struct {
@@ -108,6 +116,16 @@ pub const VTable = struct {
 vtable: *const VTable,
 ctx: *anyopaque,
 confusions: ConfusionIndex = .{},
+/// Letters whose QWERTY keys touch are cheap swaps (KeySlip.layoutConfusions).
+layout_confusions: bool = false,
+/// Extra score per doubling of a word's frequency for key-slip candidates,
+/// on top of `unigram_frequency_weight`: two slips a few key widths apart are
+/// about as likely as each other, so the commoner word should win
+/// (ইতিহাস over ইতিবাদ for itibas). Settable for measuring. On 300 common
+/// words typed with one slip each (`zig build e2e -- key-slips`), 60,000
+/// took key-slip autocorrect from 73.8% right / 21.4% wrong to 80.7% / 15.7%,
+/// with correctly typed words no more often changed.
+slip_frequency_weight: i64 = slip_frequency_weight_default,
 
 pub fn init(vtable: *const VTable, ctx: *anyopaque) Spell {
     return .{ .vtable = vtable, .ctx = ctx };
@@ -130,7 +148,30 @@ pub fn checkWords(self: *Spell, allocator: std.mem.Allocator, words: []const []c
     return self.checkTokens(allocator, words, false);
 }
 
+/// Turn the QWERTY layout confusions on or off; the confusion table is
+/// rebuilt on the next lookup.
+pub fn setLayoutConfusions(self: *Spell, on: bool) void {
+    if (self.layout_confusions == on) return;
+    self.layout_confusions = on;
+    if (self.confusions.arena) |*a| a.deinit();
+    self.confusions = .{};
+}
+
+/// A word typed with a known frequency gets slip corrections only from words
+/// this many times commoner: a corpus full of rare typos knows আমট too.
+const known_slip_ratio: i64 = 20;
+
+/// Slips for one token of `checkTokens`.
+const SlipQuery = struct {
+    token: []const u8 = "",
+    slips: []const Slip = &.{},
+};
+
 fn checkTokens(self: *Spell, allocator: std.mem.Allocator, tokens: []const []const u8, context: bool) ![]const TokenResult {
+    return self.checkTokensSlips(allocator, tokens, context, .{});
+}
+
+fn checkTokensSlips(self: *Spell, allocator: std.mem.Allocator, tokens: []const []const u8, context: bool, slip: SlipQuery) ![]const TokenResult {
     try self.ensureConfusions();
     if (tokens.len == 0) return &.{};
 
@@ -234,9 +275,27 @@ fn checkTokens(self: *Spell, allocator: std.mem.Allocator, tokens: []const []con
         try cand_by_oov.put(allocator, w, best);
     }
 
+    if (slip.slips.len > 0) {
+        var words: std.ArrayList([]const u8) = .empty;
+        for (slip.slips) |sl| try words.append(allocator, sl.word);
+        const hits = try self.vtable.lookup_words(self.ctx, allocator, words.items);
+        const gop = try cand_by_oov.getOrPut(allocator, slip.token);
+        if (!gop.found_existing) gop.value_ptr.* = .empty;
+        const typed_freq: ?i64 = known.get(slip.token);
+        for (hits) |h| {
+            if (std.mem.eql(u8, h.word, slip.token)) continue;
+            if (typed_freq) |tf| if (h.frequency < tf * known_slip_ratio) continue;
+            var milli: i64 = std.math.maxInt(i64);
+            for (slip.slips) |sl| if (std.mem.eql(u8, sl.word, h.word)) {
+                milli = @min(milli, sl.milli);
+            };
+            try considerSlip(allocator, gop.value_ptr, &self.confusions, slip.token, h.word, h.frequency, milli, self.slip_frequency_weight);
+        }
+    }
+
     var out: std.ArrayList(TokenResult) = .empty;
     for (order.items, 0..) |tok, i| {
-        if (known.contains(tok)) {
+        if (known.contains(tok) and !(slip.slips.len > 0 and std.mem.eql(u8, tok, slip.token))) {
             try out.append(allocator, .{ .token = tok, .known = true, .suggestions = &.{} });
             continue;
         }
@@ -256,7 +315,7 @@ fn checkTokens(self: *Spell, allocator: std.mem.Allocator, tokens: []const []con
 
         try out.append(allocator, .{
             .token = tok,
-            .known = false,
+            .known = known.contains(tok),
             .suggestions = try finishSuggestions(allocator, &ranked, 8),
         });
     }
@@ -272,6 +331,22 @@ pub fn suggestWord(
     prev2: []const u8,
     prev1: []const u8,
     next: []const u8,
+    limit: usize,
+) ![]const Suggestion {
+    return self.suggestWordSlips(allocator, word, prev2, prev1, next, &.{}, limit);
+}
+
+/// `suggestWord`, also offering the dictionary words among `slips` (words one
+/// key slip from what was typed), each at the cheaper of its slip cost and its
+/// Bangla edit distance.
+pub fn suggestWordSlips(
+    self: *Spell,
+    allocator: std.mem.Allocator,
+    word: []const u8,
+    prev2: []const u8,
+    prev1: []const u8,
+    next: []const u8,
+    slips: []const Slip,
     limit: usize,
 ) ![]const Suggestion {
     if (word.len == 0) return &.{};
@@ -300,7 +375,11 @@ pub fn suggestWord(
         try buf.appendSlice(allocator, next);
     }
 
-    const results = try self.checkText(allocator, buf.items);
+    const results = if (slips.len > 0) blk: {
+        const tokens = try Tokenizer.wordsFromText(allocator, buf.items, .{ .normalize = true });
+        if (target_index >= tokens.len) return &.{};
+        break :blk try self.checkTokensSlips(allocator, tokens, true, .{ .token = tokens[target_index], .slips = slips });
+    } else try self.checkText(allocator, buf.items);
     if (target_index >= results.len) return &.{};
     const ranked = results[target_index].suggestions;
     if (ranked.len <= limit) return ranked;
@@ -347,6 +426,17 @@ fn ensureConfusions(self: *Spell) !void {
         gop.value_ptr.append(a, .{ .to_g = rule.to_g, .milli = milli }) catch continue;
         edges.append(a, .{ .from_g = rule.from_g, .to_g = rule.to_g, .milli = milli }) catch continue;
     }
+    // Keys that touch, after Byakaron.db's own pairs (a pair it already has
+    // keeps its weight). Only priced, never used to make candidates: as
+    // variants they found corpus junk (থেকেে for theked) and the ranking
+    // got worse.
+    if (self.layout_confusions) for (KeySlip.layoutConfusions()) |c| {
+        const had = for (edges.items) |e| {
+            if (std.mem.eql(u8, e.from_g, c.from) and std.mem.eql(u8, e.to_g, c.to)) break true;
+        } else false;
+        if (had) continue;
+        edges.append(a, .{ .from_g = c.from, .to_g = c.to, .milli = c.milli }) catch continue;
+    };
 
     var final_map: std.StringHashMapUnmanaged([]const ConfusionTarget) = .empty;
     var mit = map.iterator();
@@ -424,6 +514,7 @@ const trigram_context_weight: i64 = 140_000;
 const bigram_left_weight: i64 = 70_000;
 const bigram_right_weight: i64 = 45_000;
 const unigram_frequency_weight: i64 = 6_000;
+pub const slip_frequency_weight_default: i64 = 60_000;
 
 fn cloneRanked(
     allocator: std.mem.Allocator,
@@ -499,6 +590,29 @@ fn considerCandidate(
     if (milli > max_milli) return;
     const hops: usize = @intCast(@divTrunc(milli + 999, 1000));
     const score = rankScore(typed, word, milli, frequency);
+    const gop = try best.getOrPut(allocator, word);
+    if (!gop.found_existing or score > gop.value_ptr.score) {
+        gop.value_ptr.* = .{ .frequency = frequency, .distance = hops, .score = score };
+    }
+}
+
+fn considerSlip(
+    allocator: std.mem.Allocator,
+    best: *std.StringHashMapUnmanaged(RankedCandidate),
+    confusions: *const ConfusionIndex,
+    typed: []const u8,
+    word: []const u8,
+    frequency: i64,
+    slip_milli: i64,
+    frequency_weight: i64,
+) !void {
+    const milli = @min(weightedEditCostMilli(confusions.edges, typed, word), slip_milli);
+    const hops: usize = @intCast(@divTrunc(milli + 999, 1000));
+    var score = rankScore(typed, word, milli, frequency);
+    if (slip_milli < std.math.maxInt(i64)) {
+        const f: u64 = if (frequency > 0) @intCast(frequency) else 1;
+        score += @as(i64, @intCast(std.math.log2_int(u64, f))) * frequency_weight;
+    }
     const gop = try best.getOrPut(allocator, word);
     if (!gop.found_existing or score > gop.value_ptr.score) {
         gop.value_ptr.* = .{ .frequency = frequency, .distance = hops, .score = score };

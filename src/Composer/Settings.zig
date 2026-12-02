@@ -29,6 +29,30 @@ suggestions: bool = true,
 /// After Avro's list, spelling corrections from Byakaron.db when Avro found no
 /// dictionary word.
 spelling_corrections: bool = true,
+/// Experimental (off until measured): with spelling corrections, Bangla
+/// letters whose QWERTY keys touch (ত and র: t and r) count as cheap swaps.
+layout_confusions: bool = false,
+/// Experimental: with spelling corrections, also offer dictionary words one
+/// key slip from what was typed: a neighbouring key, a missed Shift, an extra
+/// key, two keys swapped (`amt` offers আমার via `amr`).
+key_slip_corrections: bool = false,
+/// Experimental, phones: key slips are priced by where on the key each tap
+/// landed, so a tap on the edge next to R makes R the likely key.
+touch_corrections: bool = false,
+/// Space types the word the keyboard is sure was meant when what was typed is
+/// no word: a missing space (amibhalo), a vowel heard differently (kotha for
+/// katha), a word you type often, a word that fits the one before. Backspace
+/// right after puts back what was typed, and that correction is not made again.
+autocorrect: bool = true,
+/// With autocorrect: when the next word shows the one before was meant
+/// differently, fix it too (Backspace right after puts both back).
+fix_previous_word: bool = false,
+/// When what is typed is an English word, offer it in English letters too
+/// (`please` offers please beside প্লিজ). A pick is learned like any other.
+english_words: bool = true,
+/// English words typed in Latin become the Bangla spelling people write
+/// (`sorry` সরি, `please` প্লিজ), not a letter-by-letter transliteration.
+english_loanwords: bool = true,
 /// Remember the candidate chosen for an input and highlight it next time.
 learn_choices: bool = true,
 /// Digits typed outside a word become Bangla digits (০–৯); off keeps 0–9.
@@ -200,6 +224,19 @@ pub const manifest = [_]Field{
     field("suggestions", 0, everywhere & ~Platform.ios.bit()),
     // Needs Byakaron.db, which the iOS engine cannot open (see src/ffi/ffi.zig).
     field("spelling_corrections", 0, everywhere & ~Platform.ios.bit()),
+    // Experimental key-slip corrections (KeySlip.zig), off by default. Layout
+    // confusions need the Byakaron.db corrector: not on iOS, and the web's
+    // /api/spell does not take them; slips into Avro's dictionary work there.
+    field("layout_confusions", 0, everywhere & ~Platform.ios.bit() & ~Platform.web.bit()),
+    field("key_slip_corrections", 0, everywhere),
+    field("touch_corrections", 0, platforms(&.{ .android, .ios })),
+    // iOS: follows Settings › General › Keyboard › Auto-Correction, as
+    // `suggestions` does.
+    field("autocorrect", 0, everywhere & ~Platform.ios.bit()),
+    // Fixing a word already written needs a shell that can delete it: phones.
+    field("fix_previous_word", 0, platforms(&.{ .android, .ios })),
+    field("english_words", 0, everywhere),
+    field("english_loanwords", 0, everywhere),
     field("learn_choices", 0, everywhere),
     field("bangla_digits", 0, everywhere),
     field("newline_on_enter", 0, everywhere),
@@ -333,6 +370,11 @@ pub fn setValue(self: *Settings, key: []const u8, v: i32) bool {
 }
 
 // ------------ TESTING ------------
+
+fn fieldIndex(comptime key: []const u8) usize {
+    for (manifest, 0..) |f, i| if (std.mem.eql(u8, f.key, key)) return i;
+    unreachable;
+}
 const testing = std.testing;
 
 test "the manifest covers every setting, and value/setValue round trip" {
@@ -375,12 +417,20 @@ test "manifest text in each language, and the language for a tag" {
         for (f.title) |t| try testing.expect(t.len > 0);
         if (f.control == .choice) try testing.expectEqual(f.options.len, @as(usize, @intCast(f.max + 1)));
     }
-    const per_page = manifest[6];
+    const per_page = manifest[fieldIndex("candidates_per_page")];
     try testing.expectEqualStrings("Words per page", per_page.title[@backingInt(Language.en)]);
     try testing.expect(!manifest[0].shownOn(.ios));
     try testing.expect(!manifest[1].shownOn(.ios));
-    try testing.expect(manifest[2].shownOn(.ios));
+    try testing.expect(manifest[fieldIndex("learn_choices")].shownOn(.ios));
     try testing.expect(manifest[0].shownOn(.android));
+}
+
+test "key-slip corrections are off until turned on, touches only on phones" {
+    const s: Settings = .{};
+    try testing.expect(!s.layout_confusions and !s.key_slip_corrections and !s.touch_corrections);
+    for (manifest) |f| if (std.mem.eql(u8, f.key, "touch_corrections")) {
+        try testing.expect(f.shownOn(.android) and f.shownOn(.ios) and !f.shownOn(.macos) and !f.shownOn(.web));
+    };
 }
 
 test "defaults follow iAvro" {
@@ -413,7 +463,7 @@ test "update settings: on, following this build's channel until one is picked" {
     const picked_internal = try Settings.parse(a, "{\"update_channel\":\"internal\"}");
     try testing.expectEqual(if (Update.internal_offered) @as(?Update.Channel, .internal) else null, picked_internal.update_channel);
 
-    const channel = manifest[8];
+    const channel = manifest[fieldIndex("update_channel")];
     try testing.expectEqualStrings("update_channel", channel.key);
     try testing.expectEqual(Control.choice, channel.control);
     try testing.expectEqual(@as(usize, if (Update.internal_offered) 4 else 3), channel.options.len);

@@ -9,17 +9,22 @@ private let timing = Logger(subsystem: "dev.nuhu.labs.inputmethod.Byakaron", cat
 /// dictionary. IMK delivers every event on the main thread, so that is the
 /// composer's thread.
 private enum Composer {
-    static let handle: OpaquePointer? = ByakaronSettings.openComposer(
-        spellDB: Bundle.main.url(forResource: "Byakaron", withExtension: "db")?.path,
-        onUpdate: { _ in
-            // Spelling corrections arrived on the composer's worker thread.
-            DispatchQueue.main.async {
-                guard let handle = Composer.handle else { return }
-                byakaron_composer_refresh(handle)
-                ByakaronInputController.active?.redraw()
+    static let handle: OpaquePointer? = {
+        let handle = ByakaronSettings.openComposer(
+            spellDB: Bundle.main.url(forResource: "Byakaron", withExtension: "db")?.path,
+            onUpdate: { _ in
+                // Spelling corrections arrived on the composer's worker thread.
+                DispatchQueue.main.async {
+                    guard let handle = Composer.handle else { return }
+                    byakaron_composer_refresh(handle)
+                    ByakaronInputController.active?.redraw()
+                }
             }
-        }
-    )
+        )
+        // English typed as English, by the system's English dictionary.
+        if let handle { SystemEnglish.attach(to: handle) }
+        return handle
+    }()
 }
 
 @objc(ByakaronInputController)

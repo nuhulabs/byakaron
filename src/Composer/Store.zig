@@ -1,6 +1,7 @@
 //! Where a `Composer` keeps its user data: small named text blobs —
-//! `settings.json`, `selections.json` (learned Avro choices) and
-//! `user-words.txt` (personal dictionary). `FileStore` keeps them as files in
+//! `settings.json`, `selections.json` (learned Avro choices),
+//! `user-words.txt` (personal dictionary) and `typing-model.txt` (what the
+//! keyboard learned from the user's typing: Model.zig). `FileStore` keeps them as files in
 //! one data directory (native keyboards and apps); the web backs it with `zx.kv`;
 //! `Memory` is for tests.
 //!
@@ -17,6 +18,7 @@ const Settings = @import("Settings.zig");
 pub const settings = "settings.json";
 pub const selections = "selections.json";
 pub const user_words = "user-words.txt";
+pub const typing_model = "typing-model.txt";
 
 ctx: *anyopaque,
 vtable: *const VTable,

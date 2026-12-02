@@ -1,11 +1,3 @@
-//! Thin web façade over byakaron `src/` spell + autocomplete backends.
-//!
-//! Storage is the app database `zx.db`: Cloudflare D1 on the Workers build
-//! (Byakaron.db as migrations from `zig build gen -- d1`), and natively
-//! `<install prefix>/db/Byakaron.db` (built by `zig build gen -- db`) opened read-only by
-//! main.zig. Backends are process-static (no heap) so hot-reload doesn't trip
-//! leak checks.
-
 const std = @import("std");
 const zx = @import("zx");
 const Spell = @import("spell");
@@ -83,6 +75,11 @@ pub fn checkText(allocator: std.mem.Allocator, text: []const u8) ![]const TokenR
 
 pub fn checkWords(allocator: std.mem.Allocator, words: []const []const u8) ![]const TokenResult {
     return try (try spellEngine()).checkWords(allocator, words);
+}
+
+/// Corrections for one word with the keyboard's key slips ranked in.
+pub fn suggestSlips(allocator: std.mem.Allocator, word: []const u8, slips: []const Spell.Slip, limit: usize) ![]const Suggestion {
+    return try (try spellEngine()).suggestWordSlips(allocator, word, "", "", "", slips, limit);
 }
 
 /// Lexicon prefix suggestions via Byakaron.db `dictionary` (Spell engine API).

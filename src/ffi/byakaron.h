@@ -355,10 +355,45 @@ void byakaron_composer_destroy(ByakaronComposer *composer);
 
 ByakaronKeyResult byakaron_composer_key(ByakaronComposer *composer, int kind,
                                         unsigned int ch, unsigned int modifiers);
+/*
+ * byakaron_composer_key from a touch keyboard: dx and dy are where the tap
+ * landed on its key, as an offset from the key's centre in key widths and key
+ * heights (right and down positive; 0.5 is the edge). With the
+ * "touch_corrections" setting on, key-slip corrections are priced by it.
+ */
+ByakaronKeyResult byakaron_composer_key_at(ByakaronComposer *composer, int kind,
+                                           unsigned int ch, unsigned int modifiers,
+                                           float dx, float dy);
 /* Choose the index-th candidate of the current page (a click) and commit it. */
 ByakaronKeyResult byakaron_composer_pick(ByakaronComposer *composer, size_t index);
 /* Choose a candidate word directly (from the panel or an external strip) and commit it. */
 ByakaronKeyResult byakaron_composer_pick_word(ByakaronComposer *composer, const char *word);
+/*
+ * Text to delete right before the cursor, before inserting `commit`, for the
+ * last key or pick result: an autocorrection undone by Backspace, or the word
+ * before fixed ("fix_previous_word"). "" for none. Only ever set after
+ * byakaron_composer_set_can_delete(composer, 1). Valid until the next call.
+ */
+const char *byakaron_composer_last_delete(ByakaronComposer *composer);
+/*
+ * The keyboard can delete text right before the cursor (and applies
+ * byakaron_composer_last_delete): Backspace right after an autocorrection then
+ * puts back what was typed. Off by default.
+ */
+void byakaron_composer_set_can_delete(ByakaronComposer *composer, int can);
+/*
+ * Whether `word` (`len` bytes of lowercase ASCII letters, not NUL-terminated)
+ * is an English word: 1 for yes, 0 for no, -1 when the dictionary cannot tell
+ * yet (still loading): the built-in list answers then.
+ */
+typedef int (*ByakaronEnglishContains)(void *userdata, const char *word, size_t len);
+/*
+ * Use the platform's own English dictionary (UITextChecker, NSSpellChecker, the
+ * Android keyboard's) to tell English typed as English ("english_words", and no
+ * autocorrection for it). Called on the thread driving the composer, during
+ * its calls. NULL `contains`: the built-in list of common English words.
+ */
+void byakaron_composer_set_english_dictionary(ByakaronComposer *composer, ByakaronEnglishContains contains, void *userdata);
 /* Commit the word being typed (focus out); returns the text, valid until the next call. */
 const char *byakaron_composer_flush(ByakaronComposer *composer);
 /* Drop the word being typed. */
@@ -370,6 +405,8 @@ void byakaron_composer_state(ByakaronComposer *composer, ByakaronComposerState *
 
 /*
  * Shared settings as JSON: {"suggestions","spelling_corrections",
+ * "layout_confusions","key_slip_corrections","touch_corrections",
+ * "autocorrect","fix_previous_word","english_words","english_loanwords",
  * "learn_choices","bangla_digits","newline_on_enter",
  * "candidate_orientation":"horizontal"|"vertical","candidates_per_page":3..9}.
  * get: free with byakaron_string_free. set: missing fields take defaults;

@@ -21,7 +21,7 @@ on_ready: *const fn (userdata: ?*anyopaque) callconv(.c) void,
 userdata: ?*anyopaque,
 
 mutex: std.Io.Mutex = .init,
-/// word → its corrections (all owned).
+/// query key (`encode`) → its corrections (all owned).
 cache: std.StringHashMapUnmanaged([]const []const u8) = .empty,
 /// Being looked up now / waiting for the worker (owned).
 running: ?[]u8 = null,
@@ -60,7 +60,7 @@ pub fn destroy(self: *SpellCorrector) void {
 }
 
 pub fn corrector(self: *SpellCorrector) Composer.Corrector {
-    return .{ .ctx = self, .vtable = &.{ .get = get } };
+    return .{ .ctx = self, .vtable = &.{ .get = get }, .takes_slips = true };
 }
 
 fn clearCache(self: *SpellCorrector) void {
@@ -91,10 +91,54 @@ fn freeList(gpa: std.mem.Allocator, list: []const []const u8) void {
     gpa.free(list);
 }
 
-fn get(ctx: *anyopaque, word: []const u8) ?[]const []const u8 {
+/// A query as one string, the cache's key and what the worker gets: a flag
+/// byte ('L' with layout confusions, '-' without), the word before the
+/// previous, 0x1D, the previous word, 0x1D, the word, then each slip as 0x1F
+/// word 0x1E milli.
+fn encode(gpa: std.mem.Allocator, query: Composer.Corrector.Query) ![]u8 {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(gpa);
+    try out.append(gpa, if (query.layout_confusions) 'L' else '-');
+    try out.print(gpa, "{s}\x1d{s}\x1d{s}", .{ query.before_previous, query.previous, query.word });
+    for (query.slips) |s| try out.print(gpa, "\x1f{s}\x1e{d}", .{ s.word, s.milli });
+    return out.toOwnedSlice(gpa);
+}
+
+const Decoded = struct {
+    word: []const u8,
+    previous: []const u8,
+    before_previous: []const u8,
+    layout_confusions: bool,
+    slips: []const Spell.Slip,
+};
+
+fn decode(arena: std.mem.Allocator, key: []const u8) !Decoded {
+    var parts = std.mem.splitScalar(u8, key[1..], 0x1f);
+    var words = std.mem.splitScalar(u8, parts.first(), 0x1d);
+    const before_previous = words.first();
+    const previous = words.next() orelse "";
+    const word = words.next() orelse "";
+    var slips: std.ArrayList(Spell.Slip) = .empty;
+    while (parts.next()) |p| {
+        const sep = std.mem.indexOfScalar(u8, p, 0x1e) orelse continue;
+        const milli = std.fmt.parseInt(i64, p[sep + 1 ..], 10) catch continue;
+        try slips.append(arena, .{ .word = p[0..sep], .milli = milli });
+    }
+    return .{
+        .word = word,
+        .previous = previous,
+        .before_previous = before_previous,
+        .layout_confusions = key[0] == 'L',
+        .slips = slips.items,
+    };
+}
+
+fn get(ctx: *anyopaque, query: Composer.Corrector.Query) ?[]const []const u8 {
     const self: *SpellCorrector = @ptrCast(@alignCast(ctx));
     self.mutex.lockUncancelable(self.io);
     defer self.mutex.unlock(self.io);
+    const word = encode(self.gpa, query) catch return null;
+    defer self.gpa.free(word);
 
     if (self.cache.get(word)) |fixes| {
         const copy = copyList(self.gpa, fixes) catch return null;
@@ -157,11 +201,15 @@ fn work(self: *SpellCorrector) void {
     }
 }
 
-/// Corrections for `word`, excluding the word itself (owned), or null on error.
-fn lookup(self: *SpellCorrector, word: []const u8) ?[]const []const u8 {
+/// Corrections for an `encode`d query, excluding the word itself (owned), or
+/// null on error. Only the worker touches `spell`.
+fn lookup(self: *SpellCorrector, key: []const u8) ?[]const []const u8 {
     var arena: std.heap.ArenaAllocator = .init(self.gpa);
     defer arena.deinit();
-    const ranked = self.spell.suggestWord(arena.allocator(), word, "", "", "", lookup_limit) catch return null;
+    const q = decode(arena.allocator(), key) catch return null;
+    const word = q.word;
+    self.spell.setLayoutConfusions(q.layout_confusions);
+    const ranked = self.spell.suggestWordSlips(arena.allocator(), word, q.before_previous, q.previous, "", q.slips, lookup_limit) catch return null;
     var out: std.ArrayList([]const u8) = .empty;
     for (ranked) |s| {
         if (std.mem.eql(u8, s.word, word)) continue;

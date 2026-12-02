@@ -4,6 +4,8 @@ const spell = @import("../../spell.zig");
 const schema = @import("schema.zig");
 
 const max_words = 512;
+const max_slips = 128;
+const Spell = @import("spell");
 
 pub fn POST(ctx: zx.RouteContext) !void {
     const req = zx.util.zxon.parse(schema.Request, ctx.arena, ctx.request.text() orelse "", .{}) catch {
@@ -15,7 +17,25 @@ pub fn POST(ctx: zx.RouteContext) !void {
         return ctx.response.text("too many words");
     }
 
-    const results = spell.checkWords(ctx.arena, req.words) catch |err| switch (err) {
+    if (req.slips.len > max_slips) {
+        ctx.response.setStatus(.payload_too_large);
+        return ctx.response.text("too many slips");
+    }
+    // The keyboard's one word with its key slips (src/Composer.zig).
+    const results = if (req.slips.len > 0 and req.words.len == 1) blk: {
+        const slips = try ctx.arena.alloc(Spell.Slip, req.slips.len);
+        for (req.slips, slips) |s, *d| d.* = .{ .word = s.word, .milli = s.milli };
+        const ranked = spell.suggestSlips(ctx.arena, req.words[0], slips, 8) catch |err| switch (err) {
+            error.NoSpellDb => {
+                ctx.response.setStatus(.service_unavailable);
+                return ctx.response.text("spell database not loaded");
+            },
+            else => return err,
+        };
+        const one = try ctx.arena.alloc(Spell.TokenResult, 1);
+        one[0] = .{ .token = req.words[0], .known = false, .suggestions = ranked };
+        break :blk one;
+    } else spell.checkWords(ctx.arena, req.words) catch |err| switch (err) {
         error.NoSpellDb => {
             ctx.response.setStatus(.service_unavailable);
             return ctx.response.text("spell database not loaded");
