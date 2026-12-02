@@ -3,6 +3,7 @@ const Io = std.Io;
 const log = std.log;
 const xml = @import("xml");
 const Tokenizer = @import("tokenization").Tokenizer;
+const Word = @import("Word.zig");
 const Bz2Reader = @import("Bz2Reader.zig");
 
 /// Progress of the running mode; joins `zig build`'s tree via ZIG_PROGRESS.
@@ -269,7 +270,13 @@ fn runWordTriplets(gpa: std.mem.Allocator, io: Io, input_path: []const u8, limit
         _ = line_arena_state.reset(.retain_capacity);
         const arena = line_arena_state.allocator();
 
-        const words = Tokenizer.wordsFromText(arena, value, .{ .normalize = true }) catch continue;
+        const tokens = Tokenizer.wordsFromText(arena, value, .{ .normalize = true }) catch continue;
+        // A token starting with a sign or mark (ে, ের, ঃ) is a fragment of a
+        // word the text split (a Latin word then a Bangla ending, a stray
+        // ZWNJ): not a word, so not in Byakaron.db's dictionary or n-grams.
+        var kept: std.ArrayList([]const u8) = .empty;
+        for (tokens) |t| if (Word.startsWithLetter(t)) try kept.append(arena, t);
+        const words = kept.items;
         if (words.len < 3) continue;
 
         line_count += 1;

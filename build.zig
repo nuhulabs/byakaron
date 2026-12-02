@@ -578,6 +578,7 @@ pub fn build(b: *std.Build) !void {
             const lex = hostExe(b, "lexicon", "src/build/lexicon.zig");
             lex.root_module.addImport("sql", host_sql);
             lex.root_module.addImport("lexicon_type", b.createModule(.{ .root_source_file = b.path("src/AutoComplete/Lexicon.zig") }));
+            lex.root_module.addImport("data_word", b.createModule(.{ .root_source_file = b.path("src/data/Word.zig") }));
             const lex_run = b.addRunArtifact(lex);
             lex_run.addFileArg(dep.path("database.db3"));
             lex_run.addFileArg(dep.path("autodict.dct"));
@@ -630,6 +631,8 @@ pub fn build(b: *std.Build) !void {
             });
             addTestRun(b, tests_run, prepare_mod);
         }
+        // What the data pipelines admit as a word (src/data/Word.zig).
+        addTestRun(b, tests_run, b.createModule(.{ .root_source_file = b.path("src/data/Word.zig"), .target = b.graph.host }));
         // Transliteration vs iAvro's AvroParser over every dictionary word
         // (`zig build test -Diavro`).
         if (iavro) |dep| {

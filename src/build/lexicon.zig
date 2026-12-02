@@ -12,6 +12,7 @@
 const std = @import("std");
 const Lexicon = @import("lexicon_type");
 const sql = @import("sql");
+const Word = @import("data_word");
 
 pub fn main(init: std.process.Init) !void {
     const arena = init.arena.allocator();
@@ -41,6 +42,10 @@ pub fn main(init: std.process.Init) !void {
             // Bangla words never contain ASCII whitespace, so drop it.
             const word = try stripAsciiWhitespace(arena, raw);
             if (word.len == 0) continue;
+            // Each vowel's table has its sign alone (া in `A`, ে in `E`):
+            // not a word, and Avro then offered া for `a`. Suffixes start
+            // with a sign rightly (ের), and are not read here.
+            if (!Word.startsWithLetter(word)) continue;
             try table_words.append(arena, word);
         }
         const name = try std.ascii.allocLowerString(arena, table);
