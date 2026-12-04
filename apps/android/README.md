@@ -10,6 +10,12 @@ spelling corrections, settings) lives in the Zig core behind the JNI bridge in
 `src/ffi/jni.zig` (class `com.byakaron.engine.ByakaronEngine`). The app only maps
 key events to the composer and draws what it returns.
 
+The keyboard itself never opens Byakaron.db, as on iOS: its composer, candidates,
+next-word predictions (`byakaron_next_words`, embedded) and "is this a word" checks
+run on a session without it (`getOrCreateTransliterationSession`). Only the spell
+checkers read the database: the system spell checker service and the spell check
+home.
+
 The spell check home is the same: finding misspelled words and where they are,
 the personal dictionary and ignored words, fixing one or all of them, and the
 word and character counts are the core's `src/Spell/Proofread.zig`

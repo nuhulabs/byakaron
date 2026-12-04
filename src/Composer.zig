@@ -308,6 +308,14 @@ pub fn preedit(self: Composer) []const u8 {
     return self.items.items[self.highlight];
 }
 
+/// Whether committing now replaces the word as typed (`literal`) with an
+/// autocorrection the user did not choose: what a keyboard shows as about to
+/// be replaced.
+pub fn autocorrecting(self: Composer) bool {
+    const word = self.preedit();
+    return word.len > 0 and self.autocorrected and !self.user_moved and !std.mem.eql(u8, word, self.literal);
+}
+
 pub fn panelVisible(self: Composer) bool {
     if (self.settings.strip_mode) return self.composing() and self.settings.suggestions and self.items.items.len > 0;
     return self.composing() and self.settings.suggestions and self.items.items.len > 1;
@@ -1168,7 +1176,7 @@ fn commitWord(self: *Composer, space: bool) !void {
 fn commitWordBy(self: *Composer, space: bool, by_space: bool) !void {
     const word = self.preedit();
     const meta: Meta = if (self.highlight < self.meta.items.len) self.meta.items[self.highlight] else .{ .source = .avro };
-    const corrected = self.autocorrected and !self.user_moved and !std.mem.eql(u8, word, self.literal);
+    const corrected = self.autocorrecting();
     const fix = if (by_space) self.retroFix(word) else null;
 
     // The text first: `retro`'s strings go when `recent` is reset below.
@@ -1840,9 +1848,12 @@ test "key slips autocorrect an unknown word: Space types the slip's word, the ty
     try h.c.setSettings(.{ .key_slip_corrections = true, .touch_corrections = true });
     try h.typed("itibas");
     try testing.expectEqualStrings("ইতিবাস", h.c.preedit());
+    try testing.expect(!h.c.autocorrecting());
     _ = try h.c.key(.escape, .{});
     try typeItibasTouched(&h.c);
     try testing.expectEqualStrings("ইতিহাস", h.c.preedit());
+    // Space replaces the word as typed: keyboards show it as about to be.
+    try testing.expect(h.c.autocorrecting());
     var typed_listed = false;
     for (h.c.candidates()) |w| typed_listed = typed_listed or std.mem.eql(u8, w, "ইতিবাস");
     try testing.expect(typed_listed);

@@ -1836,7 +1836,7 @@ fn firstDir(b: *std.Build, paths: []const ?[]const u8) ?[]const u8 {
 /// iOS keyboard (apps/ios/keyboard, the byakaron-ios submodule): the engine as
 /// Byakaron.xcframework (device + simulator static libraries, byakaron.h and
 /// byakaron_strings.h with a `Byakaron` module map) for its Xcode project.
-///   zig build ios              → zig-out/bin/Byakaron-ios.app (simulator, unsigned),
+///   zig build ios              → zig-out/bin/Byakaron-ios.app (simulator, signed ad hoc),
 ///                                and zig-out/lib/ios/Byakaron.xcframework for Xcode
 ///   zig build dev -- ios       → install and launch it on the booted simulator
 ///   zig build e2e -- ios [...] → KeyboardUITests on an iPhone x iOS matrix (src/build/ios_e2e.zig)
@@ -1845,7 +1845,7 @@ fn addIos(b: *std.Build, cli: *Cli, avro: AvroData, locale: LocaleStrings, spell
     // Not a named step: `ios` and `e2e -- ios` run it. Builds the engine as
     // zig-out/lib/ios/Byakaron.xcframework.
     const step = &b.addWriteFiles().step;
-    const ios = b.step("ios", "Build the iOS keyboard for the simulator (unsigned) → zig-out/bin/Byakaron-ios.app");
+    const ios = b.step("ios", "Build the iOS keyboard for the simulator (signed ad hoc) → zig-out/bin/Byakaron-ios.app");
     const dev = cli.dev.add(b, "ios", "Install and launch the iOS app on the booted simulator");
     const e2e = cli.e2e.add(b, "ios", "KeyboardUITests on an iPhone x iOS simulator matrix (--list, --devices, --os, -j…)");
     const headers = b.addWriteFiles();
@@ -1950,13 +1950,15 @@ fn addIos(b: *std.Build, cli: *Cli, avro: AvroData, locale: LocaleStrings, spell
         copy.addCopyFileToSource(db, "apps/ios/keyboard/HostingApp/Byakaron.db");
         step.dependOn(&copy.step);
     }
-    // The app embeds the keyboard extension. Unsigned simulator build; Xcode
-    // tracks its own inputs, so it always runs.
+    // The app embeds the keyboard extension. Simulator build signed ad hoc, as
+    // ios_e2e's: unsigned (CODE_SIGNING_ALLOWED=NO) it has no entitlements, so
+    // no App Group, and the app stops at launch. Xcode tracks its own inputs,
+    // so it always runs.
     const xcb = b.addSystemCommand(&.{
         "sh", "-c",
         \\out=$1; dd=$2; kb=$3
         \\mkdir -p "$dd" "$out" && dd=$(cd "$dd" && pwd) && out=$(cd "$out" && pwd)
-        \\cd "$kb" && xcodebuild -workspace GiellaKeyboard.xcworkspace -scheme HostingApp -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$dd" CODE_SIGNING_ALLOWED=NO -quiet build >"$dd/build.log" 2>&1 || { grep -E "error:" "$dd/build.log" | sort -u | head -30; echo "full log: $dd/build.log"; exit 1; }
+        \\cd "$kb" && xcodebuild -workspace GiellaKeyboard.xcworkspace -scheme HostingApp -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$dd" CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= -quiet build >"$dd/build.log" 2>&1 || { grep -E "error:" "$dd/build.log" | sort -u | head -30; echo "full log: $dd/build.log"; exit 1; }
         \\rm -rf "$out/Byakaron-ios.app" && cp -R "$dd/Build/Products/Debug-iphonesimulator/HostingApp.app" "$out/Byakaron-ios.app"
         ,
         "sh",

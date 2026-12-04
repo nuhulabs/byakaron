@@ -918,7 +918,9 @@ export fn Java_com_byakaron_engine_ByakaronEngine_nativePrefixSuggest(
     return stringArrayFromCStrings(&j_env, string_class, out[0..count], count);
 }
 
-/// Next-word predictions from Byakaron.db bigrams. Returns String[].
+/// Next-word predictions: Byakaron.db bigrams, or the embedded table
+/// (byakaron_next_words, as the iOS keyboard) on a session without the
+/// database, as the keyboard's. Returns String[].
 export fn Java_com_byakaron_engine_ByakaronEngine_nativeNextWordSuggest(
     env: *jni.cjni.JNIEnv,
     thiz: jni.jobject,
@@ -929,17 +931,27 @@ export fn Java_com_byakaron_engine_ByakaronEngine_nativeNextWordSuggest(
     _ = thiz;
     const j_env = jni.JNIEnv.warp(env);
     const string_class = j_env.findClass("java/lang/String");
-    if (handle == 0 or prev_word == null or j_env.isSameObject(prev_word, null)) {
+    if (handle == 0 or prev_word == null or j_env.isSameObject(prev_word, null) or suggestion_limit <= 0) {
         return j_env.newObjectArray(0, string_class, null);
     }
     const session = sessionFromHandle(handle);
-    if (session.spell_engine == null) {
-        return j_env.newObjectArray(0, string_class, null);
-    }
 
     var is_copy: bool = false;
     const p = jstrToC(&j_env, prev_word, &is_copy);
     defer j_env.releaseStringUTFChars(prev_word, p);
+
+    if (session.spell_engine == null) {
+        var embedded: [32][*:0]const u8 = undefined;
+        const max: usize = @min(@as(usize, @intCast(suggestion_limit)), embedded.len);
+        const n = ffi.byakaron_next_words(p, &embedded, max);
+        const result = j_env.newObjectArray(@intCast(n), string_class, null);
+        for (embedded[0..n], 0..) |word, i| {
+            const j_word = j_env.newStringUTF(word);
+            j_env.setObjectArrayElement(result, @intCast(i), j_word);
+            j_env.deleteLocalRef(j_word);
+        }
+        return result;
+    }
 
     var out: [32][*:0]u8 = undefined;
     const count = spell_ffi.byakaron_spell_next_word_list(

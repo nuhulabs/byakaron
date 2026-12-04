@@ -331,6 +331,7 @@ typedef struct {
     size_t page_count;
     const char *latin;              /* the Latin being composed, "" when idle */
     const char *literal;            /* the word exactly as typed (plain Avro), "" when idle */
+    int autocorrected;              /* 1: the highlight is an autocorrection of literal (Space replaces it) */
 } ByakaronComposerState;
 
 typedef void (*ByakaronUpdateFn)(void *userdata);

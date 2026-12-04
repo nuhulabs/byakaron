@@ -23,7 +23,7 @@ module), which `zig build ios` builds along with the app:
 
 ```sh
 (cd apps/ios/keyboard && bundle exec pod install)
-zig build ios                     # → zig-out/bin/Byakaron-ios.app (simulator, unsigned)
+zig build ios                     # → zig-out/bin/Byakaron-ios.app (simulator, signed ad hoc)
 zig build dev -- ios              # install and launch it on the booted simulator
 open apps/ios/keyboard/GiellaKeyboard.xcworkspace   # or Xcode: the HostingApp scheme
 ```
@@ -34,7 +34,10 @@ open apps/ios/keyboard/GiellaKeyboard.xcworkspace   # or Xcode: the HostingApp s
 (stock tab bar, navigation stacks and lists, which take Liquid Glass, plus
 glass on the status card and buttons): Setup, Try (the home: a Notes style
 Bangla spell checker, as on Android, that underlines misspelled words, offers
-suggestions, Ignore and Add to Dictionary on a tap, and has Fix All; the
+suggestions, Ignore and Add to Dictionary on a tap, and has Fix All in a
+Notes style bottom toolbar, flat on the keyboard while typing, whose glass
+count of mistakes opens into the misspelled words and, pressed on one, its
+suggestions; the
 checking, fixes and counts are the core's `src/Spell/Proofread.zig` through
 `byakaron_spell_issues`, `_fix`, `_fix_all` and `byakaron_count_*`, the same
 Android's spell check home uses), Layout (the Avro key map) and Settings (the shared
@@ -63,6 +66,9 @@ So on iOS:
 - The keyboard's composer has no spelling corrections (they need a worker
   thread): candidates come from the in-memory Avro lexicon, and it stores its
   files with libc (`src/ffi/CFileStore.zig`).
+- While an autocorrection waits (`ByakaronComposerState.autocorrected`), the
+  word as typed is marked text with all of it selected, as the system
+  keyboard shows it, and Space puts the correction in its place.
 
 The app ships Byakaron.db (the packed one, as Android's) when `zig build ios`
 finds one: `zig-out/db/Byakaron.db` (as in the release workflow) or

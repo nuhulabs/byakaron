@@ -439,6 +439,10 @@ pub const ByakaronComposerState = extern struct {
     latin: [*:0]const u8,
     /// The word exactly as typed (plain Avro transliteration), "" when idle.
     literal: [*:0]const u8,
+    /// 1 when the highlight (what Space commits) is an autocorrection of
+    /// `literal`, not Avro's or the user's choice: a keyboard may show the
+    /// word as about to be replaced, as a phone's does.
+    autocorrected: c_int,
 };
 
 // ── Next-word predictions (embedded, no database) ─────────────────────────────
@@ -692,6 +696,7 @@ pub export fn byakaron_composer_state(composer: ?*ComposerHandle, out: ?*Byakaro
         .page_count = c.pageCount(),
         .latin = outString(h, c.latin.items),
         .literal = outString(h, c.literal),
+        .autocorrected = @intFromBool(c.autocorrecting()),
     };
 }
 
