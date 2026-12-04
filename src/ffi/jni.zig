@@ -1343,6 +1343,19 @@ export fn Java_com_byakaron_engine_ByakaronEngine_nativeComposerReset(
     ffi.byakaron_composer_reset(jc.composer);
 }
 
+/// Forget what the keyboards learned (byakaron_composer_forget_learned):
+/// true when it was saved.
+export fn Java_com_byakaron_engine_ByakaronEngine_nativeComposerForgetLearned(
+    env: *jni.cjni.JNIEnv,
+    thiz: jni.jobject,
+    handle: jni.jlong,
+) callconv(.c) jni.jboolean {
+    _ = env;
+    _ = thiz;
+    const jc = composerFromHandle(handle) orelse return jni.boolToJboolean(false);
+    return jni.boolToJboolean(ffi.byakaron_composer_forget_learned(jc.composer) == 0);
+}
+
 /// Rebuild the candidates after nativeComposerPollUpdate returned true.
 export fn Java_com_byakaron_engine_ByakaronEngine_nativeComposerRefresh(
     env: *jni.cjni.JNIEnv,
@@ -1389,6 +1402,7 @@ export fn Java_com_byakaron_engine_ByakaronEngine_nativeComposerState(
         .page_count = 0,
         .latin = "",
         .literal = "",
+        .autocorrected = 0,
     };
     if (composerFromHandle(handle)) |jc| ffi.byakaron_composer_state(jc.composer, &st);
 
