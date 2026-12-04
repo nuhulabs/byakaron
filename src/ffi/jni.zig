@@ -1369,7 +1369,7 @@ export fn Java_com_byakaron_engine_ByakaronEngine_nativeComposerRefresh(
 }
 
 /// Number of header elements before the candidates in nativeComposerState.
-const state_header_len = 7;
+const state_header_len = 10;
 
 /// What to draw, as String[]:
 ///   [0] preedit (inline text, "" when not composing)
@@ -1379,8 +1379,11 @@ const state_header_len = 7;
 ///   [4] highlight     index within the page (decimal)
 ///   [5] page          (decimal)
 ///   [6] pageCount     (decimal)
-///   [7..] the current page's candidates
-/// Returns the 7 header elements with an empty preedit for a null handle.
+///   [7] literal       what the keys transliterate to, before any correction
+///   [8] latin         the keys typed
+///   [9] autocorrected "1" when the preedit is a correction of the literal
+///   [10..] the current page's candidates
+/// Returns the header elements with an empty preedit for a null handle.
 export fn Java_com_byakaron_engine_ByakaronEngine_nativeComposerState(
     env: *jni.cjni.JNIEnv,
     thiz: jni.jobject,
@@ -1407,7 +1410,7 @@ export fn Java_com_byakaron_engine_ByakaronEngine_nativeComposerState(
     if (composerFromHandle(handle)) |jc| ffi.byakaron_composer_state(jc.composer, &st);
 
     const result = j_env.newObjectArray(@intCast(state_header_len + st.candidate_count), string_class, null);
-    var bufs: [state_header_len - 1][24]u8 = undefined;
+    var bufs: [3][24]u8 = undefined;
     const header = [state_header_len][*:0]const u8{
         st.preedit,
         if (st.composing != 0) "1" else "0",
@@ -1416,6 +1419,9 @@ export fn Java_com_byakaron_engine_ByakaronEngine_nativeComposerState(
         (std.fmt.bufPrintSentinel(&bufs[0], "{d}", .{st.highlight}, 0) catch unreachable).ptr,
         (std.fmt.bufPrintSentinel(&bufs[1], "{d}", .{st.page}, 0) catch unreachable).ptr,
         (std.fmt.bufPrintSentinel(&bufs[2], "{d}", .{st.page_count}, 0) catch unreachable).ptr,
+        st.literal,
+        st.latin,
+        if (st.autocorrected != 0) "1" else "0",
     };
     for (header, 0..) |s, i| {
         const j_s = j_env.newStringUTF(s);
