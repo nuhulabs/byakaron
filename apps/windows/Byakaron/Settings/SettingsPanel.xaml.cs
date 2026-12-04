@@ -11,8 +11,8 @@ namespace Byakaron.Settings;
 /// <summary>
 /// The Settings tabs, as the macOS app has them: Setup (install and switch to
 /// the keyboard), Typing and Suggestions (the shared settings, from the core's
-/// manifest), the personal dictionary, the Avro layout (from the core) and
-/// Updates. Settings are read
+/// manifest), the personal dictionary and what the keyboard learned, the Avro
+/// layout (from the core) and Updates. Settings are read
 /// and written through <see cref="ByakaronSettings"/> (a composer on the
 /// keyboard's data directory); the keyboard picks them up at its next word.
 /// </summary>
@@ -40,6 +40,7 @@ public sealed partial class SettingsPanel : UserControl
             UnavailableText.Visibility = Visibility.Visible;
             _settingControls.Add(NewWordBox);
             _settingControls.Add(AddWordButton);
+            _settingControls.Add(ForgetLearnedButton);
             foreach (var control in _settingControls)
             {
                 control.IsEnabled = false;
@@ -358,6 +359,21 @@ public sealed partial class SettingsPanel : UserControl
         _store.RemoveUserWord(word);
         ShowWordStatus(null);
         RefreshUserWords();
+    }
+
+    private void ForgetLearned_Click(object sender, RoutedEventArgs e)
+    {
+        ForgetLearnedFlyout.Hide();
+        if (_store is null) return;
+        LearnedStatusText.Text = _store.ForgetLearned()
+            ? "Byakaron starts learning again from your next word."
+            : "Could not reset learning.";
+        LearnedStatusText.Visibility = Visibility.Visible;
+    }
+
+    private void ForgetLearnedCancel_Click(object sender, RoutedEventArgs e)
+    {
+        ForgetLearnedFlyout.Hide();
     }
 
     private void ShowWordStatus(string? message)

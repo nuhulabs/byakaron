@@ -62,6 +62,14 @@ internal static partial class ByakaronNative
     [UnmanagedCallConv(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
     internal static partial void ComposerDestroy(nint composer);
 
+    /// <summary>
+    /// Forget the typing model and learned choices; settings and the personal
+    /// dictionary stay. 0, or -1 on failure.
+    /// </summary>
+    [LibraryImport(LibraryName, EntryPoint = "byakaron_composer_forget_learned")]
+    [UnmanagedCallConv(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+    internal static partial int ComposerForgetLearned(nint composer);
+
     // ── Composer (typing: the keyboard's engine, for the editor's Avro typing) ─
 
     internal const int KeyChar = 0, KeySpace = 1, KeyEnter = 2, KeyTab = 3, KeyBackspace = 4, KeyEscape = 5,

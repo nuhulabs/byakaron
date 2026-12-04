@@ -73,6 +73,10 @@ auto_update: bool = true,
 /// someone picks one: the channel of the build that is installed, so a beta
 /// download keeps getting betas.
 update_channel: ?Update.Channel = null,
+/// Counts the times the user reset what the keyboards learned
+/// (Composer.forgetLearned): a keyboard already running that sees it change
+/// forgets its own copy too. No screen shows it as a setting.
+learned_reset: u32 = 0,
 
 /// Settings from JSON. Unknown fields are ignored, missing ones take their
 /// default, and out-of-range values are clamped, so any older or newer file
@@ -212,9 +216,10 @@ pub const sections = [_]Section{
     .{ .id = "updates", .title = text("updates"), .hint = text("updates_hint") },
 };
 
-/// Fields no settings screen shows: the file's version, and what a keyboard
-/// sets for itself (Android's `strip_mode`).
-pub const internal = [_][]const u8{ "version", "strip_mode" };
+/// Fields no settings screen shows: the file's version, what a keyboard sets
+/// for itself (Android's `strip_mode`), and the reset counter (`learned_reset`,
+/// moved by a reset button, not edited).
+pub const internal = [_][]const u8{ "version", "strip_mode", "learned_reset" };
 
 /// Every setting a screen shows, in order. Titles are the locale's `<key>`,
 /// hints `<key>_hint`, option labels the option's name; the control, range and

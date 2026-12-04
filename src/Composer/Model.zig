@@ -181,6 +181,15 @@ pub fn rejected(self: Model, latin: []const u8, word: []const u8) f32 {
     return self.get(&self.rejections, k);
 }
 
+/// The user chose `word` for `latin` themselves: an undo of that correction
+/// no longer holds it back.
+pub fn forgive(self: *Model, latin: []const u8, word: []const u8) void {
+    var buf: [256]u8 = undefined;
+    const k = pairKey(&buf, latin, word) orelse return;
+    const kv = self.rejections.fetchRemove(k) orelse return;
+    self.gpa.free(kv.key);
+}
+
 // —— Spelling rules and touches ——
 
 pub fn confirmRule(self: *Model, index: usize) void {
@@ -205,8 +214,13 @@ pub fn adjustTouch(self: Model, c: u8, touch: KeySlip.Touch) KeySlip.Touch {
     const i = letterIndex(c) orelse return touch;
     const s = self.keys[i];
     if (s.n < min_key_taps) return touch;
-    return .{ .dx = touch.dx - s.dx, .dy = touch.dy - s.dy };
+    const m = max_key_shift;
+    return .{ .dx = touch.dx - std.math.clamp(s.dx, -m, m), .dy = touch.dy - std.math.clamp(s.dy, -m, m) };
 }
+
+/// How far a key's learned centre may move from the drawn one, in key units:
+/// further, and a thumb's habit would hide real slips onto the next key.
+pub const max_key_shift: f32 = 0.3;
 
 fn letterIndex(c: u8) ?usize {
     const l = std.ascii.toLower(c);

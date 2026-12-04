@@ -671,6 +671,16 @@ pub export fn byakaron_composer_reset(composer: ?*ComposerHandle) void {
     h.composer.reset();
 }
 
+/// Forget what the keyboards learned from the user's typing (the typing model
+/// and learned choices; settings and the personal dictionary stay). A
+/// keyboard running in another process on the same data forgets its copy as
+/// its next word starts. Returns 0, or -1 if the settings could not be saved.
+pub export fn byakaron_composer_forget_learned(composer: ?*ComposerHandle) c_int {
+    const h = composer orelse return -1;
+    h.composer.forgetLearned() catch return -1;
+    return 0;
+}
+
 /// Rebuild the candidates (after `on_update`), on the composer's thread.
 pub export fn byakaron_composer_refresh(composer: ?*ComposerHandle) void {
     const h = composer orelse return;

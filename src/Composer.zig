@@ -1204,10 +1204,17 @@ fn commitWordBy(self: *Composer, space: bool, by_space: bool) !void {
             self.selections_dirty = true;
         } else |_| {}
     }
+    // A correction undone once, then chosen for the same typing: Space may
+    // type it again.
+    if (self.user_moved) self.model.forgive(self.latin.items, word);
     // A spelling the user took, or kept, confirms its rules.
     if (meta.source == .phonetic or meta.rules[0] != null) for (meta.rules) |r| if (r) |ri| self.model.confirmRule(ri);
-    // Taps on a word typed as meant show where this user's taps land.
-    if (!corrected and (meta.source == .avro or meta.source == .english or meta.source == .loanword)) {
+    // Taps on a word typed as meant show where this user's taps land: a word
+    // the dictionaries know, so a missed key kept as typed (no word) is not
+    // learned as where that key's taps land, and test strings teach nothing.
+    const known = meta.source == .english or meta.source == .loanword or
+        (meta.source == .avro and (self.ac().contains(word) or self.user_words.contains(word)));
+    if (!corrected and known) {
         for (self.latin.items, 0..) |c, i| if (i < self.touches.items.len) if (self.touches.items[i]) |t| self.model.learnTouch(c, t);
     }
 
@@ -1438,6 +1445,32 @@ pub fn clearTypingModel(self: *Composer) void {
     self.saveModel();
 }
 
+/// Reset what every keyboard learned from the user back to a new install's:
+/// the typing model and the learned choices, saved empty. The personal
+/// dictionary (words the user added) and the settings stay. Bumps
+/// `learned_reset`, so a keyboard running in another process forgets its own
+/// copy when its next word starts (`sync`), before it can save it back.
+pub fn forgetLearned(self: *Composer) !void {
+    self.sync();
+    self.forgetLearnedHere();
+    self.saveModel();
+    self.selections_dirty = true;
+    self.saveSelections();
+    var s = self.settings;
+    s.learned_reset +%= 1;
+    try self.setSettings(s);
+}
+
+/// This composer's copy of what was learned, and the word being typed.
+fn forgetLearnedHere(self: *Composer) void {
+    self.reset();
+    self.model.clear();
+    self.ac().clearSelections(self.gpa);
+    self.selections_dirty = false;
+    if (self.last_target) |t| self.gpa.free(t);
+    self.last_target = null;
+}
+
 fn remember(self: *Composer, slot: usize, bytes: []const u8) void {
     const copy = self.gpa.dupe(u8, bytes) catch return;
     if (self.seen[slot]) |old| self.gpa.free(old);
@@ -1456,6 +1489,8 @@ pub fn sync(self: *Composer) void {
         };
         switch (slot) {
             0 => if (self.store.codec.decodeSettings(self.gpa, bytes)) |s| {
+                // Another process reset what was learned (`forgetLearned`).
+                if (self.seen[0] != null and s.learned_reset != self.settings.learned_reset) self.forgetLearnedHere();
                 self.settings = s;
                 self.settings.version = Settings.current_version;
                 self.settings.clamp();
@@ -1869,6 +1904,29 @@ test "key slips autocorrect an unknown word: Space types the slip's word, the ty
     try testing.expectEqualStrings("আমি", h.c.preedit());
 }
 
+test "an undone key-slip autocorrection comes back once the user picks it for the same typing" {
+    var h: Harness = undefined;
+    try h.init();
+    defer h.deinit();
+    // As on iOS: the keyboard deletes what Space typed when it is undone.
+    h.c.can_delete = true;
+    // As on iOS: a pick is not taught to Avro, so only the undo decides.
+    try h.c.setSettings(.{ .key_slip_corrections = true, .touch_corrections = true, .learn_choices = false });
+    try typeItibasTouched(&h.c);
+    try testing.expectEqualStrings("ইতিহাস ", (try h.c.key(.space, .{})).commit);
+    // Backspace right after puts back what was typed, and the correction is
+    // not made again ...
+    try testing.expectEqualStrings("ইতিবাস", (try h.c.key(.backspace, .{})).commit);
+    h.c.reset();
+    try typeItibasTouched(&h.c);
+    try testing.expectEqualStrings("ইতিবাস", h.c.preedit());
+    // ... until the user picks it for that typing themselves.
+    try testing.expectEqualStrings("ইতিহাস ", (try h.c.pickWord("ইতিহাস")).commit);
+    try typeItibasTouched(&h.c);
+    try testing.expect(h.c.autocorrecting());
+    try testing.expectEqualStrings("ইতিহাস ", (try h.c.key(.space, .{})).commit);
+}
+
 const RankingCorrector = struct {
     ready: bool = false,
     fn corrector(self: *RankingCorrector) Corrector {
@@ -2223,6 +2281,54 @@ test "the typing model learns touches and is kept in the store" {
     try testing.expectEqual(@as(u32, Model.min_key_taps), other.model.keys['m' - 'a'].n);
     other.clearTypingModel();
     try testing.expectEqual(@as(f32, 0), other.model.count("আমি"));
+}
+
+test "only a known word teaches where its taps land" {
+    var h: Harness = undefined;
+    try h.init();
+    defer h.deinit();
+    // eja (এজা) is no word: a j tapped toward k and kept is not learned.
+    for (0..Model.min_key_taps) |_| {
+        for ("eja") |ch| _ = try h.c.keyAt(.{ .char = ch }, .{}, if (ch == 'j') .{ .dx = 0.35, .dy = 0 } else null);
+        _ = try spaceCommit(&h.c);
+    }
+    try testing.expectEqual(@as(u32, 0), h.c.model.keys['j' - 'a'].n);
+    // A learned centre moves a tap at most `max_key_shift`.
+    h.c.model.keys['k' - 'a'] = .{ .n = 100, .dx = 0.6, .dy = 0 };
+    try testing.expectApproxEqAbs(@as(f32, 0.1), h.c.model.adjustTouch('k', .{ .dx = 0.4, .dy = 0 }).dx, 0.001);
+}
+
+test "forgetting what was learned reaches a keyboard in another process" {
+    var h: Harness = undefined;
+    try h.init();
+    defer h.deinit();
+    try h.c.setSettings(.{ .learn_choices = true });
+    // The keyboard learns a word, a choice and an undone correction.
+    for (0..3) |_| {
+        try h.typed("ami");
+        _ = try spaceCommit(&h.c);
+    }
+    try testing.expect(h.c.model.count("আমি") > 2);
+    try h.c.model.reject("eja", "একা");
+    h.c.saveModel();
+    // The settings app, with its own composer on the same data, resets.
+    var app = try Composer.init(testing.allocator, h.memory.store(), null);
+    defer app.deinit();
+    try app.forgetLearned();
+    try testing.expectEqual(@as(f32, 0), app.model.count("আমি"));
+    // The keyboard forgets its copy as its next word starts, and its next
+    // save keeps nothing of before.
+    try h.typed("t");
+    _ = try h.c.key(.escape, .{});
+    try testing.expectEqual(@as(f32, 0), h.c.model.count("আমি"));
+    try testing.expectEqual(@as(f32, 0), h.c.model.rejected("eja", "একা"));
+    h.c.saveModel();
+    var later = try Composer.init(testing.allocator, h.memory.store(), null);
+    defer later.deinit();
+    try testing.expectEqual(@as(f32, 0), later.model.count("আমি"));
+    // The settings themselves stay.
+    try testing.expect(later.settings.learn_choices);
+    try testing.expectEqual(@as(u32, 1), later.settings.learned_reset);
 }
 
 const ShufflingCorrector = struct {

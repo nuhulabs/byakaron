@@ -67,8 +67,22 @@ So on iOS:
   thread): candidates come from the in-memory Avro lexicon, and it stores its
   files with libc (`src/ffi/CFileStore.zig`).
 - While an autocorrection waits (`ByakaronComposerState.autocorrected`), the
-  word as typed is marked text with all of it selected, as the system
-  keyboard shows it, and Space puts the correction in its place.
+  word as typed stays marked text (underlined, caret at its end: a keyboard
+  extension has no API for the system keyboard's tinted highlight) and the
+  correction sits in the bar's first slot in a key-coloured bubble, as
+  the system keyboard shows it; Space puts the correction in its place.
+- The keyboard uses the system's own text input APIs: the supplementary
+  lexicon (text replacements and contact names, offered first), the
+  conversation context (quick replies to the last message in an empty field,
+  iOS 18.4+), the document identifier (a new document gets its own quick
+  replies), secure entry and content types (Latin for passwords, URLs, email,
+  codes), smart dashes and the dictation key.
+- Settings, learned choices and the typing model live in the App Group, which
+  iOS keeps a keyboard out of without Allow Full Access (the simulator does
+  not enforce this). The keyboard notes `fullAccess` there when it can; the
+  app's Try page and Setup ask for Full Access until it has.
+- Each key ticks with UIKit's rigid impact at half intensity, re-armed after
+  every tap, as Hex's keyboard does, which feels closest to the system's.
 
 The app ships Byakaron.db (the packed one, as Android's) when `zig build ios`
 finds one: `zig-out/db/Byakaron.db` (as in the release workflow) or

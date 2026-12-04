@@ -183,6 +183,13 @@ public sealed class ByakaronSettings : IDisposable
     public bool RemoveUserWord(string word) =>
         _composer != nint.Zero && ByakaronNative.UserDictRemove(_composer, word) == 1;
 
+    /// <summary>
+    /// Forgets what the keyboard learned from typing; settings and the personal
+    /// dictionary stay. Running keyboards forget their copy at their next word.
+    /// </summary>
+    public bool ForgetLearned() =>
+        _composer != nint.Zero && ByakaronNative.ComposerForgetLearned(_composer) == 0;
+
     public void Dispose()
     {
         if (_composer != nint.Zero)

@@ -101,6 +101,31 @@
                         Style="{StaticResource HintStyle}"
                         Text="No words yet." />
                     <StackPanel x:Name="UserWordsPanel" Spacing="2" />
+
+                    <!-- What the keyboard learned from typing, and resetting it. A
+                         flyout asks first: Settings is already a ContentDialog. -->
+                    <TextBlock Style="{StaticResource SectionTitleStyle}" Margin="0,16,0,0" Text="What Byakaron learned" />
+                    <TextBlock Style="{StaticResource HintStyle}" Text="Your words, the choices you made and where you tap are learned as you type, and stay on this device." />
+                    <Button x:Name="ForgetLearnedButton" Content="Reset learning">
+                        <Button.Flyout>
+                            <Flyout x:Name="ForgetLearnedFlyout">
+                                <StackPanel Spacing="12" MaxWidth="300">
+                                    <TextBlock TextWrapping="Wrap" Text="Forget everything Byakaron learned from your typing? Your settings and dictionary stay. This can't be undone." />
+                                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                        <Button
+                                            Content="Reset learning"
+                                            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                            Click="ForgetLearned_Click" />
+                                        <Button Content="Cancel" Click="ForgetLearnedCancel_Click" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                    <TextBlock
+                        x:Name="LearnedStatusText"
+                        Visibility="Collapsed"
+                        Style="{StaticResource HintStyle}" />
                 </StackPanel>
 
                 <!-- The phonetic key map, from the core (LayoutReference). -->

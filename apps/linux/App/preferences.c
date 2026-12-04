@@ -101,6 +101,13 @@ byk_preferences_new (GtkWindow *parent, BykEngines *engines,
     self->dictionary_page = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
     gtk_container_set_border_width (GTK_CONTAINER (self->dictionary_page), 18);
     byk_box_add_expand (self->dictionary_page, self->dictionary_view);
+    /* What the keyboard learned sits under the dictionary, as on macOS and
+     * Windows; the tab's border is its margin. */
+    GtkWidget *learned = byk_settings_learned_new (engines);
+    gtk_widget_set_margin_start (learned, 0);
+    gtk_widget_set_margin_end (learned, 0);
+    gtk_widget_set_margin_bottom (learned, 0);
+    byk_box_add (self->dictionary_page, learned);
 
     /* The macOS and Windows Settings tabs, in the same order and with the same
      * names; the stack names are what `byakaron --page=` takes. */

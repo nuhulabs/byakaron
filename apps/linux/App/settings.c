@@ -2,6 +2,7 @@
 
 #include <locale.h>
 
+#include "byakaron_strings.h"
 #include "prefs.h"
 #include "uiutil.h"
 
@@ -157,6 +158,60 @@ byk_settings_build_compat (BykSettingsPage *self)
                           "In other apps a word still being typed is dropped if you click away "
                           "before Space. Not needed on Ubuntu 24.04.",
                           sw);
+    return group;
+}
+
+/* Forget what the keyboard learned, once the user confirms. The running
+ * keyboard forgets its own copy at its next word. */
+static void
+on_forget_learned_clicked (GtkButton *button, gpointer user_data)
+{
+    BykEngines *engines = user_data;
+    GtkWidget *toplevel = gtk_widget_get_toplevel (GTK_WIDGET (button));
+    GtkWidget *dialog = gtk_message_dialog_new (GTK_IS_WINDOW (toplevel) ? GTK_WINDOW (toplevel) : NULL,
+                                                GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+                                                GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE,
+                                                "%s", byk_str (BYK_STR_FORGET_LEARNED_CONFIRM));
+    gtk_dialog_add_button (GTK_DIALOG (dialog), byk_str (BYK_STR_CANCEL), GTK_RESPONSE_CANCEL);
+    GtkWidget *forget = gtk_dialog_add_button (GTK_DIALOG (dialog), byk_str (BYK_STR_FORGET_LEARNED),
+                                               GTK_RESPONSE_ACCEPT);
+    byk_css_add (forget, "destructive-action");
+    gtk_dialog_set_default_response (GTK_DIALOG (dialog), GTK_RESPONSE_CANCEL);
+    const gint response = gtk_dialog_run (GTK_DIALOG (dialog));
+    gtk_widget_destroy (dialog);
+    if (response != GTK_RESPONSE_ACCEPT)
+        return;
+
+    if (byakaron_composer_forget_learned (engines->composer) != 0) {
+        g_warning ("byakaron: could not forget what the keyboard learned");
+        return;
+    }
+    GtkLabel *done = g_object_get_data (G_OBJECT (button), "byk-done");
+    byk_toast_show (done, byk_str (BYK_STR_FORGET_LEARNED_DONE));
+}
+
+GtkWidget *
+byk_settings_learned_new (BykEngines *engines)
+{
+    GtkWidget *group = byk_section (byk_str (BYK_STR_LEARNED), byk_str (BYK_STR_LEARNED_HINT));
+
+    GtkWidget *forget = gtk_button_new_with_label (byk_str (BYK_STR_FORGET_LEARNED));
+    byk_css_add (forget, "destructive-action");
+    g_signal_connect (forget, "clicked", G_CALLBACK (on_forget_learned_clicked), engines);
+    gtk_widget_set_sensitive (forget, engines->composer != NULL);
+
+    /* What a reset did, for a moment beside the button. */
+    GtkWidget *done = gtk_label_new (NULL);
+    gtk_label_set_xalign (GTK_LABEL (done), 0.0);
+    gtk_label_set_line_wrap (GTK_LABEL (done), TRUE);
+    byk_css_add (done, "dim-label");
+    byk_hide_until_shown (done);
+    g_object_set_data (G_OBJECT (forget), "byk-done", done);
+
+    GtkWidget *row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 12);
+    byk_box_add (row, forget);
+    byk_box_add_expand (row, done);
+    byk_box_add (group, row);
     return group;
 }
 

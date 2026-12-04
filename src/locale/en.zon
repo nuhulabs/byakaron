@@ -82,4 +82,12 @@
     .add = "Add",
     .remove = "Remove",
     .no_words = "No words yet",
+
+    // Forgetting what the keyboard learned.
+    .learned = "What Byakaron learned",
+    .learned_hint = "Your words, the choices you made and where you tap are learned as you type, and stay on this device.",
+    .forget_learned = "Reset learning",
+    .forget_learned_confirm = "Forget everything Byakaron learned from your typing? Your settings and dictionary stay. This can't be undone.",
+    .forget_learned_done = "Byakaron starts learning again from your next word.",
+    .cancel = "Cancel",
 }

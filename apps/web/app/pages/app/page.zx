@@ -755,6 +755,7 @@ fn storeResponse(result: zx.http.Client.Error!zx.http.Client.Result) bool {
 fn onToggleSettingsPanel(_: zx.client.Event) void {
     finishWord();
     settings_open = !settings_open;
+    learned_forgotten = false;
     if (ensureComposer()) |c| c.sync();
     zx.client.rerender();
 }
@@ -797,6 +798,17 @@ pub fn SettingsPanel(ctx: *zx.ComponentContext) zx.Component {
                 {for (web_toggles) |f| (
                     <SettingRow name={f.key} label={f.title[0]} hint={hintOf(f)} on={toggleOn(s, f.key)} />
                 )}
+                <h2 class="settings-title">{L.learned}</h2>
+                <p class="settings-hint">{L.learned_hint}</p>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <span class="setting-label">{L.forget_learned}</span>
+                        {if (learned_forgotten) (
+                            <span class="setting-hint" role="status">{L.forget_learned_done}</span>
+                        )}
+                    </div>
+                    <button type="button" class="seg" onclick={onForgetLearned}>{L.forget_learned}</button>
+                </div>
             </div>
             <div class={sectionClass(.candidates)} role="tabpanel">
                 <h2 class="settings-title">{L.candidates}</h2>
@@ -960,6 +972,20 @@ fn onAddUserWord(_: zx.client.Event) void {
 fn onRemoveUserWord(e: zx.client.Event) void {
     const c = ensureComposer() orelse return;
     _ = c.removeUserWord(e.value() orelse return) catch {};
+    zx.client.rerender();
+}
+
+/// True after "Reset learning" until the settings panel is closed.
+var learned_forgotten: bool = false;
+
+/// Forget what the keyboard learned (`Composer.forgetLearned`) once the user confirms.
+fn onForgetLearned(_: zx.client.Event) void {
+    if (comptime zx.platform.role != .client) return;
+    const c = ensureComposer() orelse return;
+    const ok = zx.client.js.global.call(bool, "confirm", .{zx.client.js.string(L.forget_learned_confirm)}) catch false;
+    if (!ok) return;
+    c.forgetLearned() catch return;
+    learned_forgotten = true;
     zx.client.rerender();
 }
 

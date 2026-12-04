@@ -114,6 +114,14 @@ final class KeyboardSettingsModel: ObservableObject {
         _ = byakaron_userdict_remove(composer, word)
         userWords = ByakaronSettings.userWords(composer)
     }
+
+    /// Forget the typing model and learned choices; settings and the personal
+    /// dictionary stay. The running keyboard forgets its copy at its next word.
+    /// False if it failed.
+    func forgetLearned() -> Bool {
+        guard let composer else { return false }
+        return byakaron_composer_forget_learned(composer) == 0
+    }
 }
 
 // MARK: - Manifest sections
@@ -238,6 +246,8 @@ private struct UpdatesTab: View {
 private struct PersonalDictionarySettings: View {
     @ObservedObject var model: KeyboardSettingsModel
     @State private var newWord = ""
+    @State private var confirmingForget = false
+    @State private var forgotLearned = false
 
     var body: some View {
         Form {
@@ -271,8 +281,24 @@ private struct PersonalDictionarySettings: View {
                     }
                 }
             }
+
+            Section {
+                Button(tr(BYK_STR_FORGET_LEARNED), role: .destructive) { confirmingForget = true }
+                if forgotLearned {
+                    Text(tr(BYK_STR_FORGET_LEARNED_DONE)).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text(tr(BYK_STR_LEARNED))
+            } footer: {
+                Text(tr(BYK_STR_LEARNED_HINT))
+                    .font(.caption).foregroundStyle(.tertiary)
+            }
         }
         .formStyle(.grouped)
+        .confirmationDialog(tr(BYK_STR_FORGET_LEARNED_CONFIRM), isPresented: $confirmingForget) {
+            Button(tr(BYK_STR_FORGET_LEARNED), role: .destructive) { forgotLearned = model.forgetLearned() }
+            Button(tr(BYK_STR_CANCEL), role: .cancel) {}
+        }
     }
 
     private var trimmed: String {

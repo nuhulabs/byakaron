@@ -399,6 +399,14 @@ void byakaron_composer_set_english_dictionary(ByakaronComposer *composer, Byakar
 const char *byakaron_composer_flush(ByakaronComposer *composer);
 /* Drop the word being typed. */
 void byakaron_composer_reset(ByakaronComposer *composer);
+/*
+ * Forget what the keyboards learned from the user's typing (the typing model
+ * and learned choices; settings and the personal dictionary stay), for a
+ * settings screen's reset button. A keyboard running in another process on
+ * the same data directory forgets its copy as its next word starts.
+ * Returns 0, or -1 on failure.
+ */
+int byakaron_composer_forget_learned(ByakaronComposer *composer);
 /* Rebuild the candidates after on_update. */
 void byakaron_composer_refresh(ByakaronComposer *composer);
 /* What to draw; pointers valid until the next call on the composer. */

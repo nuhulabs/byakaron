@@ -21,6 +21,10 @@ G_DECLARE_FINAL_TYPE (BykSettingsPage, byk_settings_page, BYK, SETTINGS_PAGE, Gt
 /* `section_id` is a ByakaronSettingsSection id; the page shows its Linux fields. */
 GtkWidget *byk_settings_page_new (BykEngines *engines, const gchar *section_id);
 
+/* What the keyboard learned, with a Reset learning button that asks first. The
+ * Dictionary tab shows it under the personal dictionary. */
+GtkWidget *byk_settings_learned_new (BykEngines *engines);
+
 G_END_DECLS
 
 #endif /* BYAKARON_LINUX_APP_SETTINGS_H */
