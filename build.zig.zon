@@ -5,8 +5,8 @@
     .minimum_zig_version = "0.17.0",
     .dependencies = .{
         .ziex = .{
-            .url = "git+https://github.com/ziex-dev/ziex#93d9814fd5830d9ae2dfff181aa9e76510065192",
-            .hash = "ziex-0.2.0-dev-Z3YcvUPCTAHfAsTHIkRVkOkkPDuzlndpDZ6rPucWP-zV",
+            .url = "git+https://github.com/ziex-dev/ziex#1ffb6ae7191bd09b82465ce7ec6db6727495a361",
+            .hash = "ziex-0.2.0-dev-Z3YcvYj9TQE8iQXSZJG7WPguinJ1jZrr5LiuCX4V55h1",
         },
         .iavro = .{
             .url = "git+https://github.com/omicronlab/iAvro#107a73283ac34a33faf7f6799c2e9dbfa97e6643",
