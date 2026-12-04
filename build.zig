@@ -1997,13 +1997,15 @@ fn addIos(b: *std.Build, cli: *Cli, avro: AvroData, locale: LocaleStrings, spell
 }
 
 /// Android keyboard (apps/android/keyboard, the byakaron-android submodule):
+///   zig build android-lib      → zig-out/lib/android/jniLibs/<abi>/libbyakaron.so (what Gradle runs)
 ///   zig build android          → zig-out/bin/Byakaron-debug.apk
 ///   zig build dev -- android   → install it on the connected device and open it
 ///   zig build pack -- android  → release build with Byakaron.db → zig-out/pkg/Byakaron.apk + Byakaron.aab
 fn addAndroid(b: *std.Build, cli: *Cli, avro: AvroData, spell_db: std.Build.LazyPath, locale: LocaleStrings) void {
-    // Not a named step: the app steps below run it. Builds libbyakaron.so for
-    // every ABI → zig-out/lib/android/jniLibs + the keyboard's jniLibs.
-    const step = &b.addWriteFiles().step;
+    // Builds libbyakaron.so for every ABI → zig-out/lib/android/jniLibs. The
+    // keyboard's Gradle build runs this step itself (preBuild) and packages the
+    // libraries from there, so the submodule never holds a built .so.
+    const step = b.step("android-lib", "Build libbyakaron.so for every Android ABI → zig-out/lib/android/jniLibs");
     const app_steps = [_]*std.Build.Step{
         b.step("android", "Build the Android keyboard (debug) → zig-out/bin/Byakaron-debug.apk"),
         cli.dev.add(b, "android", "Install the debug keyboard on the connected device and open it"),
@@ -2042,7 +2044,6 @@ fn addAndroid(b: *std.Build, cli: *Cli, avro: AvroData, spell_db: std.Build.Lazy
         .{ .abi = "armeabi-v7a", .arch = .arm, .abi_tag = .androideabi, .triple = "arm-linux-androideabi" },
         .{ .abi = "x86_64", .arch = .x86_64, .abi_tag = .android, .triple = "x86_64-linux-android" },
     };
-    const update = b.addUpdateSourceFiles();
     for (abis) |a| {
         const target = b.resolveTargetQuery(.{
             .cpu_arch = a.arch,
@@ -2068,9 +2069,7 @@ fn addAndroid(b: *std.Build, cli: *Cli, avro: AvroData, spell_db: std.Build.Lazy
         lib.setLibCFile(libc);
         const out = b.fmt("lib/android/jniLibs/{s}/libbyakaron.so", .{a.abi});
         step.dependOn(&b.addInstallFileWithDir(lib.getEmittedBin(), .prefix, out).step);
-        update.addCopyFileToSource(lib.getEmittedBin(), b.fmt("apps/android/keyboard/app/src/main/jniLibs/{s}/libbyakaron.so", .{a.abi}));
     }
-    step.dependOn(&update.step);
 
     // Gradle tracks its own inputs, so it always runs.
     const keyboard = rootPath(b, "apps/android/keyboard");
@@ -2089,6 +2088,8 @@ fn addAndroid(b: *std.Build, cli: *Cli, avro: AvroData, spell_db: std.Build.Lazy
             const env = &bb.graph.environ_map;
             if (env.get("ANDROID_HOME") == null) if (androidSdk(bb)) |sdk| r.setEnvironmentVariable("ANDROID_HOME", sdk);
             if (env.get("JAVA_HOME") == null) if (androidStudioJdk(bb)) |jdk| r.setEnvironmentVariable("JAVA_HOME", jdk);
+            // `libs` already built zig-out/lib/android/jniLibs: Gradle need not run zig again.
+            r.setEnvironmentVariable("BYAKARON_ENGINE_BUILT", "1");
             return r;
         }
     }.run;

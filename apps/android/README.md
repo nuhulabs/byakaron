@@ -47,9 +47,17 @@ zig build pack -- android  # → zig-out/pkg/Byakaron.apk + Byakaron.aab, with B
 ```
 
 Every step first builds `libbyakaron.so` for arm64-v8a, armeabi-v7a and x86_64
-into `zig-out/lib/android/jniLibs/<abi>/` and copies it to
-`apps/android/keyboard/app/src/main/jniLibs/<abi>/`; the others then run Gradle
-in the submodule (`src/build/gradle.zig`). `pack -- android` also copies
+into `zig-out/lib/android/jniLibs/<abi>/` (`zig build android-lib` does only
+that); the others then run Gradle in the submodule (`src/build/gradle.zig`).
+The submodule commits no `.so`: Gradle reads the libraries straight from the
+parent's `zig-out/lib/android/jniLibs/`, the way the iOS project links
+`zig-out/lib/ios/Byakaron.xcframework`.
+
+Opening `apps/android/keyboard` in Android Studio works too: its `preBuild`
+runs `zig build android-lib` in this repo first (Zig from `byakaron.zig` in
+`local.properties`, `$ZIG`, or the usual install paths). The Android project
+builds only as this submodule; cloned on its own, Gradle stops with an error
+naming the missing parent. `pack -- android` also copies
 Byakaron.db (as built by `zig build gen -- db`, or `-Dspell-db=<path>`, `-Ddb-words=N`)
 into `app/src/main/assets/byakaron/`, then builds the sideload APK
 (`assembleRelease`) and the Play Store bundle (`bundleRelease`). Both are
@@ -76,7 +84,7 @@ To pull the latest `dev` into the submodule: `git submodule update --remote apps
 
 Changes to the JNI surface touch both repos: change `src/ffi/jni.zig` here and
 the `external fun`s in `app/src/main/java/com/byakaron/engine/ByakaronEngine.kt`
-there, rebuild the `.so`, and land both.
+there, rebuild (Gradle rebuilds the `.so`), and land both.
 
 ## Pull HeliBoard upstream
 
