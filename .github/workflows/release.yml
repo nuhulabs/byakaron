@@ -401,13 +401,16 @@ jobs:
           path: apps/android/keyboard
           ssh-key: ${{ secrets.ANDROID_DEPLOY_KEY }}
 
-      # Google Play rejects a versionCode it has seen, so every run gets its
-      # own (run number and attempt), above the hand-set ones in the submodule.
-      # versionName is the release version.
+      # Google Play rejects a versionCode it has seen or one below the last,
+      # so every run takes the minutes since 1970 (about 29.9 million in 2026,
+      # far above the hand-set ones in the submodule and the run-number codes
+      # up to 551 that came before). Unlike the run number it never goes back,
+      # not even when the repository is recreated. versionName is the release
+      # version.
       - name: version code
         run: |
           gradle=apps/android/keyboard/app/build.gradle.kts
-          code=$(( GITHUB_RUN_NUMBER * 10 + GITHUB_RUN_ATTEMPT ))
+          code=$(( $(date -u +%s) / 60 ))
           sed -i -E \
             -e "s/^([[:space:]]*versionCode = )[0-9]+/\1${code}/" \
             -e "s/^([[:space:]]*versionName = )\"[^\"]*\"/\1\"${VERSION}\"/" \
@@ -489,12 +492,12 @@ jobs:
         run: zig build ios
 
       # App Store versions are at most three numbers (27.0.0-alpha.3 → 27.0.0);
-      # the build number is unique per run, as for Google Play.
+      # the build number is the minutes since 1970, as for Google Play.
       - name: version
         working-directory: apps/ios/keyboard
         run: |
           short="${VERSION%%-*}"
-          build=$(( GITHUB_RUN_NUMBER * 10 + GITHUB_RUN_ATTEMPT ))
+          build=$(( $(date -u +%s) / 60 ))
           for plist in HostingApp/Info.plist Keyboard/Info.plist; do
             /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $short" -c "Set :CFBundleVersion $build" "$plist"
           done
