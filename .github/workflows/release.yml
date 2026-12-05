@@ -791,10 +791,11 @@ jobs:
   # PLAY_STORE_JSON_KEY (a repository secret) is the JSON key of
   # play-publisher@byakaron.iam.gserviceaccount.com (Cloud project byakaron,
   # Google Play Android Developer API on), which Play Console lets view
-  # Byakaron Keyboard and release it to every track, production included.
-  # The build goes to the track of the same name (internal, alpha, beta,
-  # production); Google reviews it, then it rolls out to everyone on that
-  # track at once. Uploads by hand need a versionCode above CI's (see
+  # Byakaron Keyboard and release it to testing tracks: Play Console will not
+  # save the production permission for it. So internal, alpha and beta builds
+  # go to the track of the same name, and a production build (versionName
+  # 27.0.0, no suffix) goes to alpha, to be promoted to Production in Play
+  # Console by hand. Uploads by hand need a versionCode above CI's (see
   # pack-android).
   publish-android:
     name: publish (android)
@@ -826,7 +827,7 @@ jobs:
           packageName: com.byakaron
           releaseFiles: dist/Byakaron.aab
           releaseName: ${{ needs.pack-android.outputs.version }}
-          tracks: ${{ needs.pack-android.outputs.track }}
+          tracks: ${{ needs.pack-android.outputs.track == 'production' && 'alpha' || needs.pack-android.outputs.track }}
           status: completed
           mappingFile: ${{ env.mapping }}
 
