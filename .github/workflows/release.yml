@@ -792,14 +792,14 @@ jobs:
   # PLAY_STORE_JSON_KEY (byakaron-android environment) is the JSON key of
   # play-publisher@byakaron.iam.gserviceaccount.com (Cloud project byakaron,
   # Google Play Android Developer API on), which Play Console lets view
-  # Byakaron Keyboard and release it to testing tracks only, so production
-  # stays manual. The build rolls out to the track's testers at once. Uploads
-  # by hand need a versionCode above CI's (see pack-android).
+  # Byakaron Keyboard and release it to every track, production included.
+  # The build goes to the track of the same name (internal, alpha, beta,
+  # production); Google reviews it, then it rolls out to everyone on that
+  # track at once. Uploads by hand need a versionCode above CI's (see
+  # pack-android).
   publish-android:
     name: publish (android)
-    # The Play service account releases to testing tracks only: a production
-    # release is promoted in Play Console by hand.
-    if: needs.pack-android.outputs.publish == 'true' && needs.pack-android.outputs.track != 'production'
+    if: needs.pack-android.outputs.publish == 'true'
     needs: [pack-android]
     runs-on: ubuntu-latest
     timeout-minutes: 15
