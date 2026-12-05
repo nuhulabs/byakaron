@@ -24,7 +24,7 @@ public enum UpdateState
 }
 
 /// <summary>
-/// Byakaron updating itself from nuhulabs/Byakaron-Assets.
+/// Byakaron updating itself from byakaron/Byakaron.
 ///
 /// Which release to take is the shared core's call (src/Update.zig, through
 /// <c>byakaron_update_pick</c>): the newest one the <c>update_channel</c>

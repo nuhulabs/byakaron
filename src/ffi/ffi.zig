@@ -925,7 +925,7 @@ pub export fn byakaron_update_build_channel() c_int {
 }
 
 /// The release feed to fetch: $BYAKARON_UPDATE_FEED when set (tests), else
-/// GitHub's release list of nuhulabs/Byakaron-Assets. Do not free.
+/// GitHub's release list of byakaron/Byakaron. Do not free.
 pub export fn byakaron_update_feed_url() [*:0]const u8 {
     if (std.c.getenv("BYAKARON_UPDATE_FEED")) |env| if (env[0] != 0) return env;
     return Update.feed_url;

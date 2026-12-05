@@ -199,7 +199,7 @@ check "alpine"               install.sh       Linux  x86_64  none:alpine: "Alpin
 check "void"                 install.sh       Linux  x86_64  none:void: "Void Linux" \
       "This is Void Linux."
 
-# Where the package comes from, against a fake Byakaron-Assets on file:// URLs:
+# Where the package comes from, against a fake byakaron/Byakaron on file:// URLs:
 # latest/, or the newest prerelease while there is no latest, and the
 # download checked against SHA256SUMS. apt-get and pacman are fakes that do
 # nothing.

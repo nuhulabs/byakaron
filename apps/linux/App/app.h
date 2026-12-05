@@ -23,7 +23,7 @@ G_BEGIN_DECLS
 /* Public pages only: nuhulabs/byakaron is private, so a link to it is a 404
  * for everyone who installs the app. */
 #define BYK_URL_WEBSITE   "https://byakaron.com"
-#define BYK_URL_DOWNLOADS "https://github.com/nuhulabs/Byakaron-Assets/releases"
+#define BYK_URL_DOWNLOADS "https://github.com/byakaron/Byakaron/releases"
 
 /* What Setup copies when the keyboard is missing: the same one-liner the
  * website gives, since the app has no source checkout to run a script from. */

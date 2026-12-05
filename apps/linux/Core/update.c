@@ -11,7 +11,7 @@ byk_update_base (void)
     const gchar *env = g_getenv ("BYAKARON_UPDATE_BASE");
     if (env != NULL && *env != '\0')
         return g_strdup (env);
-    return g_strdup ("https://github.com/nuhulabs/Byakaron-Assets");
+    return g_strdup ("https://github.com/byakaron/Byakaron");
 }
 
 /* v<digit> and then only version characters. */

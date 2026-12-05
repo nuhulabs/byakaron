@@ -2,7 +2,7 @@
 //! shares. Each app fetches the release feed and installs what this picks;
 //! which release that is, is decided here, once for all of them.
 //!
-//! Releases are on nuhulabs/Byakaron-Assets, tagged by the release workflow
+//! Releases are on byakaron/Byakaron, tagged by the release workflow
 //! (.github/workflows/release.yml) as
 //!
 //!   v27.0.0               production, the latest release
@@ -17,7 +17,7 @@
 //!
 //! The feed (`feed_url`) is GitHub's release list, trimmed to the fields
 //! `pick` reads, which the release workflow writes to releases.json on
-//! Byakaron-Assets after each release. The apps hand it to `pick` as it came.
+//! byakaron/Byakaron after each release. The apps hand it to `pick` as it came.
 //! It is a plain file, not GitHub's API, whose 60 requests an hour per
 //! address run out fast when several computers share one.
 
@@ -31,7 +31,7 @@ const std = @import("std");
 pub const build_version: []const u8 = @import("build_info").version;
 
 /// The release feed: newest first, every channel's releases.
-pub const feed_url = "https://raw.githubusercontent.com/nuhulabs/Byakaron-Assets/main/releases.json";
+pub const feed_url = "https://raw.githubusercontent.com/byakaron/Byakaron/main/releases.json";
 
 /// From the steadiest to the newest. The order is also the settings option
 /// order (Settings.zig's `update_channel`), so `internal` stays last.
@@ -321,7 +321,7 @@ test "this build's channel" {
 const test_feed =
     \\[
     \\ {"tag_name":"v27.1.0-internal.4","draft":false,"prerelease":true,"published_at":"2026-11-10T09:00:00Z",
-    \\  "html_url":"https://github.com/nuhulabs/Byakaron-Assets/releases/tag/v27.1.0-internal.4",
+    \\  "html_url":"https://github.com/byakaron/Byakaron/releases/tag/v27.1.0-internal.4",
     \\  "assets":[{"name":"Byakaron.dmg","browser_download_url":"https://x/i4/Byakaron.dmg","size":5,"digest":"sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}]},
     \\ {"tag_name":"v27.1.0-beta.0","draft":false,"prerelease":true,"published_at":"2026-11-08T09:00:00Z","html_url":"b0",
     \\  "assets":[{"name":"Byakaron.dmg","browser_download_url":"https://x/b0/Byakaron.dmg","size":4},

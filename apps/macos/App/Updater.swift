@@ -4,7 +4,7 @@ import CryptoKit
 import Foundation
 import Security
 
-/// Byakaron updating itself from nuhulabs/Byakaron-Assets.
+/// Byakaron updating itself from byakaron/Byakaron.
 ///
 /// Which release to take is the shared core's call (src/Update.zig, through
 /// `byakaron_update_pick`): the newest one the `update_channel` setting takes

@@ -6,7 +6,7 @@
 // 2. Selects the matching tab in the terminal install box.
 //
 // Download links stay on GitHub's /releases/latest/download/<file>: the
-// release marked latest on Byakaron-Assets.
+// release marked latest on byakaron/Byakaron.
 (function () {
   var ua = navigator.userAgent || "";
   var hint = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";

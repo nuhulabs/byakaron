@@ -1,5 +1,5 @@
 //! Where every platform gets Byakaron: installers on the public
-//! `nuhulabs/Byakaron-Assets` repo (stable names under
+//! `byakaron/Byakaron` repo (stable names under
 //! `/releases/latest/download/…`) and store listings. Read by the landing
 //! and download pages.
 

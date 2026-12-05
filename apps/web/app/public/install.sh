@@ -5,14 +5,14 @@
 #   curl -fsSL https://<host>/install.sh | bash -s -- --uninstall
 #   curl -fsSL https://<host>/install.sh | bash -s -- --uninstall --purge
 #
-# Downloads the latest installer from nuhulabs/Byakaron-Assets and installs it,
+# Downloads the latest installer from byakaron/Byakaron and installs it,
 # replacing whatever Byakaron is installed, even a newer preview build.
 # --uninstall removes it; --purge also deletes your settings, learned words
 # and personal dictionary (~/.local/share/byakaron).
 # Windows: use install.ps1 instead (irm …/install.ps1 | iex).
 set -euo pipefail
 
-REPO="${BYAKARON_REPO:-nuhulabs/Byakaron-Assets}"
+REPO="${BYAKARON_REPO:-byakaron/Byakaron}"
 ASSETS="https://github.com/${REPO}/releases/latest/download"
 
 die() { echo "error: $*" >&2; exit 1; }

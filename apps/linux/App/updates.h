@@ -1,6 +1,6 @@
 /*
  * The "Byakaron X is available" bar at the top of the window, and the update
- * behind its Update button: download the package from Byakaron-Assets (the
+ * behind its Update button: download the package from byakaron/Byakaron (the
  * .deb, or the Arch package on Arch Linux), check it against that release's
  * SHA256SUMS, install it with apt or pacman through pkexec (the system
  * password prompt). The package's postinst (.INSTALL on Arch) restarts IBus,

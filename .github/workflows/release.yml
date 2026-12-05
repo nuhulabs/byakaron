@@ -6,12 +6,12 @@
 #                   ios: an App Store .ipa (signed when the credentials are
 #                   set); web: the Worker bundle + static site
 #   publish-<dest>  each waits only for what it ships:
-#                     github   every binary pack (tag, Byakaron-Assets, notes)
+#                     github   every binary pack (tag, byakaron/Byakaron, notes)
 #                     android  pack-android (Google Play)
 #                     ios      pack-ios (App Store Connect / TestFlight)
 #                     web      pack-web (the site links to latest)
 #
-# Artifacts on nuhulabs/Byakaron-Assets (stable names → /releases/latest/download/…):
+# Artifacts on byakaron/Byakaron (stable names → /releases/latest/download/…):
 #   pack linux    → byakaron_{amd64,arm64}.deb, byakaron_{x86_64,aarch64}.pkg.tar.zst (Arch),
 #                   byakaron_{x86_64,aarch64}.rpm (Fedora, RHEL, openSUSE)
 #   pack macos    → Byakaron.dmg
@@ -647,7 +647,7 @@ jobs:
   # ── publish ────────────────────────────────────────────────────────────────
   # One job per destination, each waiting only for the packs it ships.
 
-  # Tag, every binary on Byakaron-Assets, notes on this repo.
+  # Tag, every binary on byakaron/Byakaron, notes on this repo.
   publish-github:
     name: publish (github)
     if: needs.pack-linux.outputs.publish == 'true'
@@ -694,7 +694,7 @@ jobs:
       - name: release
         env:
           GH_TOKEN: ${{ secrets.BYAKARON_ASSETS_TOKEN }}
-          ASSETS_REPO: nuhulabs/Byakaron-Assets
+          ASSETS_REPO: byakaron/Byakaron
           SOURCE_REPO: ${{ github.repository }}
           # Source-repo release uses the job token (not the Assets PAT).
           SOURCE_TOKEN: ${{ github.token }}
@@ -754,7 +754,7 @@ jobs:
           flags=(--latest)
           [[ "$TRACK" != "production" ]] && flags=(--prerelease --latest=false)
 
-          # Public binaries on Byakaron-Assets (stable asset names).
+          # Public binaries on byakaron/Byakaron (stable asset names).
           gh release delete "$TAG" --repo "$ASSETS_REPO" --yes 2>/dev/null || true
           gh release create "$TAG" --repo "$ASSETS_REPO" --title "Byakaron ${VERSION}" \
             --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}" ./*
@@ -767,7 +767,7 @@ jobs:
           echo "https://github.com/$ASSETS_REPO/releases/tag/$TAG"
 
           # The apps' update feed (src/Update.zig's feed_url): the release
-          # list as releases.json on Byakaron-Assets' main branch, a plain
+          # list as releases.json on byakaron/Byakaron's main branch, a plain
           # file, so it is not held to the API's 60 requests an hour.
           gh api "repos/$ASSETS_REPO/releases?per_page=40" \
             | jq '[.[] | {tag_name, draft, prerelease, published_at, html_url,
@@ -877,7 +877,7 @@ jobs:
           rm -f ~/.appstoreconnect/private_keys/"AuthKey_${API_KEY_ID}.p8"
 
   # The website (and the install.sh it serves), from pack-web's bundle. Its
-  # download links and installer point at Byakaron-Assets' latest release,
+  # download links and installer point at byakaron/Byakaron's latest release,
   # so it does not wait for publish-github.
   # D1 migrations stay local:
   #   zig build gen -Dspell-db=zig-out/db/Byakaron.db -- d1

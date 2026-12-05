@@ -2,12 +2,12 @@
 #
 #   irm https://<host>/install.ps1 | iex
 #
-# Downloads Byakaron-Setup.exe from nuhulabs/Byakaron-Assets and runs it silently.
+# Downloads Byakaron-Setup.exe from byakaron/Byakaron and runs it silently.
 # Linux / macOS: use install.sh instead (curl …/install.sh | bash).
 
 $ErrorActionPreference = "Stop"
 
-$Repo = if ($env:BYAKARON_REPO) { $env:BYAKARON_REPO } else { "nuhulabs/Byakaron-Assets" }
+$Repo = if ($env:BYAKARON_REPO) { $env:BYAKARON_REPO } else { "byakaron/Byakaron" }
 $SetupUrl = if ($env:BYAKARON_SETUP_URL) {
     $env:BYAKARON_SETUP_URL
 } else {

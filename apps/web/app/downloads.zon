@@ -1,10 +1,10 @@
 .{
     // Public site origin for one-line installers (/install.sh, /install.ps1).
     .site = "https://byakaron.com",
-    // Stable asset names on nuhulabs/Byakaron-Assets. Links use
+    // Stable asset names on byakaron/Byakaron. Links use
     // /releases/latest/download/<file> so this catalog does not need a
     // per-release refresh.
-    .repo = "nuhulabs/Byakaron-Assets",
+    .repo = "byakaron/Byakaron",
     // Store listings. An empty string means not listed yet (shown as "Coming
     // soon" on the landing page).
     .stores = .{

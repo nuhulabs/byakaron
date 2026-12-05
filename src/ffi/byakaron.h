@@ -547,7 +547,7 @@ const char *byakaron_version(void);
 int byakaron_update_build_channel(void);
 
 /* The feed to fetch: $BYAKARON_UPDATE_FEED when set, else
- * https://api.github.com/repos/nuhulabs/Byakaron-Assets/releases. Static. */
+ * https://api.github.com/repos/byakaron/Byakaron/releases. Static. */
 const char *byakaron_update_feed_url(void);
 
 /* The release `current_version` (NULL: this build's) should update to on

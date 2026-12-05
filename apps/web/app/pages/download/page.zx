@@ -1,5 +1,5 @@
 //! Public download page. Installers live on the public
-//! `nuhulabs/Byakaron-Assets` repo with stable filenames so
+//! `byakaron/Byakaron` repo with stable filenames so
 //! `/releases/latest/download/…` always points at the current release.
 //! One-line installers are served from this site at `/install.sh` and
 //! `/install.ps1`.

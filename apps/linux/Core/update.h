@@ -3,7 +3,7 @@
  * window: where releases live, what a release tag means to dpkg or pacman,
  * and the SHA256SUMS lookup. The window part is App/updates.c.
  *
- * Releases are the packages on nuhulabs/Byakaron-Assets: a `.deb`, an Arch
+ * Releases are the packages on byakaron/Byakaron: a `.deb`, an Arch
  * package and an `.rpm` for each CPU, for every channel. Which release to
  * offer is the shared core's call (byakaron_update_pick, src/Update.zig).
  */
@@ -21,7 +21,7 @@ typedef enum {
     BYK_PACKAGE_RPM,  /* dnf or zypper: Fedora, RHEL and its rebuilds, openSUSE */
 } BykPackage;
 
-/* https://github.com/nuhulabs/Byakaron-Assets, or BYAKARON_UPDATE_BASE (tests
+/* https://github.com/byakaron/Byakaron, or BYAKARON_UPDATE_BASE (tests
  * serve releases/download/<tag>/<file> from there). */
 gchar *byk_update_base (void);
 

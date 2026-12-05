@@ -414,7 +414,7 @@ day when **Preferences → Updates → Auto-update** is on (the shared
 `auto_update` setting, default on; the time is in `last-update-check`), or on
 **Check Now**:
 
-1. `curl` fetches GitHub's release list of Byakaron-Assets, and the core
+1. `curl` fetches GitHub's release list of byakaron/Byakaron, and the core
    (`byakaron_update_pick`) picks the newest release the **Release channel**
    (`update_channel`) takes that is newer than what is installed and has this
    machine's package. Stable takes `v27.0.0`; Beta also `v27.0.0-beta.N`;
@@ -699,7 +699,7 @@ curl -fsSL https://byakaron.com/install.sh | sudo bash
 ```
 
 It downloads the `.deb` from the public
-[nuhulabs/Byakaron-Assets](https://github.com/nuhulabs/Byakaron-Assets/releases)
+[byakaron/Byakaron](https://github.com/byakaron/Byakaron/releases)
 releases and runs `apt`. Then **add the input source** (installing the package
 is not enough): Settings → Keyboard → Input Sources → **+** → **Bangla** →
 **Byakaron** → Add. Switch with Super+Space.
