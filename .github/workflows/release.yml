@@ -440,6 +440,10 @@ jobs:
           zig build pack -Dspell-db=zig-out/db/Byakaron.db -- android
           map=apps/android/keyboard/app/build/outputs/mapping/release/mapping.txt
           if [[ -f "$map" ]]; then cp "$map" zig-out/pkg/mapping.txt; fi
+          # libbyakaron.so with its symbols, <abi>/libbyakaron.so, for Play's
+          # native crash reports (the app ships stripped copies).
+          (cd zig-out/lib/android/symbols && zip -qr "$GITHUB_WORKSPACE/zig-out/pkg/native-debug-symbols.zip" .)
+          unzip -l zig-out/pkg/native-debug-symbols.zip
 
       - uses: actions/upload-artifact@v4
         with:
@@ -448,6 +452,7 @@ jobs:
             zig-out/pkg/Byakaron.apk
             zig-out/pkg/Byakaron.aab
             zig-out/pkg/mapping.txt
+            zig-out/pkg/native-debug-symbols.zip
           if-no-files-found: error
 
   # The iOS app (apps/ios/keyboard, the byakaron-ios submodule) with its
@@ -703,8 +708,9 @@ jobs:
         run: |
           [[ -n "$GH_TOKEN" ]] || { echo "::error::BYAKARON_ASSETS_TOKEN is not set"; exit 1; }
           cd dist
-          # Byakaron.db is baked into the packages; mapping.txt goes to Play only.
-          rm -f Byakaron.db mapping.txt
+          # Byakaron.db is baked into the packages; mapping.txt and the native
+          # debug symbols go to Play only.
+          rm -f Byakaron.db mapping.txt native-debug-symbols.zip
 
           for f in Byakaron.dmg Byakaron-Setup.exe Byakaron.apk Byakaron.aab; do
             [[ -f "$f" ]] || { echo "::error::$f is missing"; exit 1; }
@@ -822,6 +828,7 @@ jobs:
           [[ -f dist/Byakaron.aab ]] || { echo "::error::Byakaron.aab is missing"; exit 1; }
           [[ -n "$KEY" ]] || { echo "::error::PLAY_STORE_JSON_KEY is not set in the repository secrets"; exit 1; }
           echo "mapping=$([[ -f dist/mapping.txt ]] && echo dist/mapping.txt)" >> "$GITHUB_ENV"
+          echo "symbols=$([[ -f dist/native-debug-symbols.zip ]] && echo dist/native-debug-symbols.zip)" >> "$GITHUB_ENV"
 
       - name: google play
         uses: r0adkll/upload-google-play@v1
@@ -833,6 +840,7 @@ jobs:
           tracks: ${{ needs.pack-android.outputs.track == 'production' && 'alpha' || needs.pack-android.outputs.track }}
           status: completed
           mappingFile: ${{ env.mapping }}
+          debugSymbols: ${{ env.symbols }}
 
   # The .ipa to App Store Connect, where it lands in TestFlight; submitting
   # it for App Store review stays manual. Skipped when pack-ios was not

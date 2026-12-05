@@ -1998,6 +1998,7 @@ fn addIos(b: *std.Build, cli: *Cli, avro: AvroData, locale: LocaleStrings, spell
 
 /// Android keyboard (apps/android/keyboard, the byakaron-android submodule):
 ///   zig build android-lib      → zig-out/lib/android/jniLibs/<abi>/libbyakaron.so (what Gradle runs)
+///                                and symbols/<abi>/libbyakaron.so (unstripped, for Play)
 ///   zig build android          → zig-out/bin/Byakaron-debug.apk
 ///   zig build dev -- android   → install it on the connected device and open it
 ///   zig build pack -- android  → release build with Byakaron.db → zig-out/pkg/Byakaron.apk + Byakaron.aab
@@ -2038,6 +2039,9 @@ fn addAndroid(b: *std.Build, cli: *Cli, avro: AvroData, spell_db: std.Build.Lazy
         else => "linux-x86_64",
     };
     const sysroot = b.pathJoin(&.{ ndk, "toolchains/llvm/prebuilt", host_tag, "sysroot" });
+    // llvm-objcopy, not llvm-strip: in the NDK zip build.zig.zon fetches,
+    // llvm-strip is a symlink stored as a plain file.
+    const llvm_objcopy = b.pathJoin(&.{ ndk, "toolchains/llvm/prebuilt", host_tag, "bin", if (builtin.os.tag == .windows) "llvm-objcopy.exe" else "llvm-objcopy" });
 
     const abis = [_]struct { abi: []const u8, arch: std.Target.Cpu.Arch, abi_tag: std.Target.Abi, triple: []const u8 }{
         .{ .abi = "arm64-v8a", .arch = .aarch64, .abi_tag = .android, .triple = "aarch64-linux-android" },
@@ -2063,12 +2067,25 @@ fn addAndroid(b: *std.Build, cli: *Cli, avro: AvroData, spell_db: std.Build.Lazy
             \\
         , .{ sysroot, sysroot, a.triple, crt, crt }));
 
+        // Built with its symbols, which go to zig-out/lib/android/symbols for
+        // Google Play's crash reports (the release workflow zips them as
+        // native-debug-symbols.zip); the app ships a stripped copy.
         const engine = addEngine(b, target, .ReleaseFast, avro, false);
-        engine.root.strip = true;
         const lib = b.addLibrary(.{ .linkage = .dynamic, .name = "byakaron", .root_module = engine.root });
         lib.setLibCFile(libc);
+        // Google Play requires 16 KB page support: every LOAD segment aligned
+        // to at least 16 KB. lld's default is 4 KB on x86_64.
+        lib.link_z_max_page_size = 16 * 1024;
+        // A GNU build ID, which Play matches crash reports to the symbols by.
+        lib.build_id = .fast;
+        // The NDK's llvm-objcopy: `zig objcopy --strip-all` cannot strip these yet.
+        const strip = b.addSystemCommand(&.{ llvm_objcopy, "--strip-all" });
+        strip.addFileArg(lib.getEmittedBin());
+        const stripped = strip.addOutputFileArg("libbyakaron.so");
         const out = b.fmt("lib/android/jniLibs/{s}/libbyakaron.so", .{a.abi});
-        step.dependOn(&b.addInstallFileWithDir(lib.getEmittedBin(), .prefix, out).step);
+        step.dependOn(&b.addInstallFileWithDir(stripped, .prefix, out).step);
+        const symbols = b.fmt("lib/android/symbols/{s}/libbyakaron.so", .{a.abi});
+        step.dependOn(&b.addInstallFileWithDir(lib.getEmittedBin(), .prefix, symbols).step);
     }
 
     // Gradle tracks its own inputs, so it always runs.
