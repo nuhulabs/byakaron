@@ -372,7 +372,6 @@ jobs:
       create_tag: ${{ needs.prepare.outputs.create_tag }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    environment: byakaron-android
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -789,7 +788,7 @@ jobs:
           echo "https://github.com/$SOURCE_REPO/releases/tag/$TAG"
 
   # The .aab to Google Play, as soon as the Android pack is done.
-  # PLAY_STORE_JSON_KEY (byakaron-android environment) is the JSON key of
+  # PLAY_STORE_JSON_KEY (a repository secret) is the JSON key of
   # play-publisher@byakaron.iam.gserviceaccount.com (Cloud project byakaron,
   # Google Play Android Developer API on), which Play Console lets view
   # Byakaron Keyboard and release it to every track, production included.
@@ -803,7 +802,6 @@ jobs:
     needs: [pack-android]
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: byakaron-android
     concurrency:
       group: publish-android
       cancel-in-progress: false
@@ -818,7 +816,7 @@ jobs:
           KEY: ${{ secrets.PLAY_STORE_JSON_KEY }}
         run: |
           [[ -f dist/Byakaron.aab ]] || { echo "::error::Byakaron.aab is missing"; exit 1; }
-          [[ -n "$KEY" ]] || { echo "::error::PLAY_STORE_JSON_KEY is not set in the byakaron-android environment"; exit 1; }
+          [[ -n "$KEY" ]] || { echo "::error::PLAY_STORE_JSON_KEY is not set in the repository secrets"; exit 1; }
           echo "mapping=$([[ -f dist/mapping.txt ]] && echo dist/mapping.txt)" >> "$GITHUB_ENV"
 
       - name: google play
@@ -888,7 +886,6 @@ jobs:
     needs: [pack-web]
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: byakaron-web
     concurrency:
       group: deploy-web
       cancel-in-progress: false

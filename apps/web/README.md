@@ -59,7 +59,7 @@ The database keeps the 150 000 most frequent words by default: about 460 MB, und
    npx wrangler@4.100.0 kv namespace create byakaron
    ```
 
-2. In the GitHub repository, add the secrets `CLOUDFLARE_API_TOKEN` (permissions: Workers Scripts edit, D1 edit, Workers KV edit) and `CLOUDFLARE_ACCOUNT_ID`, available to the `byakaron-web` environment.
+2. In the GitHub repository, add the secrets `CLOUDFLARE_API_TOKEN` (permissions: Workers Scripts edit, D1 edit, Workers KV edit) and `CLOUDFLARE_ACCOUNT_ID` as repository secrets.
 
 3. Deploy: push to `main` or run **CD** by hand. The `web` job takes Byakaron.db from the job that builds it, runs `zig build gen -- d1`, applies the migrations to the remote database and deploys the Worker.
 
