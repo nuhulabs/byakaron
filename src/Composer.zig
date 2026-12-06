@@ -1492,7 +1492,7 @@ pub fn sync(self: *Composer) void {
                 // Another process reset what was learned (`forgetLearned`).
                 if (self.seen[0] != null and s.learned_reset != self.settings.learned_reset) self.forgetLearnedHere();
                 self.settings = s;
-                self.settings.version = Settings.current_version;
+                self.settings.migrate();
                 self.settings.clamp();
             } else |_| {},
             1 => {
@@ -1695,7 +1695,9 @@ test "space commits each word in typing.test.zon, suggestions on and off" {
     defer h.deinit();
     var failed: usize = 0;
     for ([_]bool{ true, false }) |suggestions| {
-        try h.c.setSettings(.{ .suggestions = suggestions });
+        // Avro's own typing: key slips would take amaderoO to the আমাদের
+        // typed just before it (one extra key, a word the user types).
+        try h.c.setSettings(.{ .suggestions = suggestions, .key_slip_corrections = false });
         for (typing_cases) |c| {
             try h.typed(c.typed);
             const commit = (try h.c.key(.space, .{})).commit;
@@ -1835,11 +1837,12 @@ test "corrections arrive later and are appended" {
     try testing.expect(c.candidates().len > before);
 }
 
-test "key slips: off by default; on, a word one slip away in Avro's dictionary is offered" {
+test "key slips: off, what was typed; on, a word one slip away in Avro's dictionary is offered" {
     var h: Harness = undefined;
     try h.init();
     defer h.deinit();
     // itibas: b for h, its neighbour (ইতিহাস).
+    try h.c.setSettings(.{ .key_slip_corrections = false });
     try h.typed("itibas");
     for (h.c.candidates()) |w| try testing.expect(!std.mem.eql(u8, w, "ইতিহাস"));
     h.c.reset();
@@ -1894,7 +1897,7 @@ test "key slips autocorrect an unknown word: Space types the slip's word, the ty
     try testing.expect(typed_listed);
     try testing.expectEqualStrings("ইতিহাস ", (try h.c.key(.space, .{})).commit);
     // Without key slips, what was typed.
-    try h.c.setSettings(.{ .touch_corrections = true });
+    try h.c.setSettings(.{ .key_slip_corrections = false, .touch_corrections = true });
     try typeItibasTouched(&h.c);
     try testing.expectEqualStrings("ইতিবাস", h.c.preedit());
     _ = try h.c.key(.escape, .{});
@@ -2021,6 +2024,7 @@ test "the corrector gets the slips and layout confusions only when they are on" 
     var rec: QueryRecorder = .{};
     var c = try Composer.init(testing.allocator, memory.store(), rec.corrector());
     defer c.deinit();
+    try c.setSettings(.{ .key_slip_corrections = false });
     for ("bngl") |ch| _ = try c.key(.{ .char = ch }, .{});
     try testing.expectEqual(@as(usize, 0), rec.slips);
     try testing.expect(!rec.layout);

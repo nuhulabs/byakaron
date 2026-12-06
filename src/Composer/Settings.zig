@@ -16,7 +16,7 @@ const Update = @import("../Update.zig");
 pub const Orientation = enum { horizontal, vertical };
 
 /// Bumped when a field changes meaning; `parse` migrates older files.
-pub const current_version: u32 = 1;
+pub const current_version: u32 = 2;
 
 pub const min_candidates_per_page = 3;
 pub const max_candidates_per_page = 9;
@@ -32,13 +32,13 @@ spelling_corrections: bool = true,
 /// Experimental (off until measured): with spelling corrections, Bangla
 /// letters whose QWERTY keys touch (ত and র: t and r) count as cheap swaps.
 layout_confusions: bool = false,
-/// Experimental: with spelling corrections, also offer dictionary words one
-/// key slip from what was typed: a neighbouring key, a missed Shift, an extra
-/// key, two keys swapped (`amt` offers আমার via `amr`).
-key_slip_corrections: bool = false,
-/// Experimental, phones: key slips are priced by where on the key each tap
-/// landed, so a tap on the edge next to R makes R the likely key.
-touch_corrections: bool = false,
+/// With spelling corrections, also offer dictionary words one key slip from
+/// what was typed: a neighbouring key, a missed Shift, an extra key, two keys
+/// swapped (`amt` offers আমার via `amr`).
+key_slip_corrections: bool = true,
+/// Phones: key slips are priced by where on the key each tap landed, so a tap
+/// on the edge next to R makes R the likely key.
+touch_corrections: bool = true,
 /// Space types the word the keyboard is sure was meant when what was typed is
 /// no word: a missing space (amibhalo), a vowel heard differently (kotha for
 /// katha), a word you type often, a word that fits the one before. Backspace
@@ -88,9 +88,20 @@ pub fn parse(allocator: std.mem.Allocator, json: []const u8) !Settings {
     });
     defer parsed.deinit();
     var s = parsed.value;
-    s.version = current_version;
+    s.migrate();
     s.clamp();
     return s;
+}
+
+/// Brings settings from an older file up to `current_version`.
+pub fn migrate(self: *Settings) void {
+    // Version 2: key slips and touch position left their test and are on.
+    // Files before it stored them off whether or not the user chose that.
+    if (self.version < 2) {
+        self.key_slip_corrections = true;
+        self.touch_corrections = true;
+    }
+    self.version = current_version;
 }
 
 /// Settings as JSON (caller frees).
@@ -229,8 +240,8 @@ pub const manifest = [_]Field{
     field("suggestions", 0, everywhere & ~Platform.ios.bit()),
     // Needs Byakaron.db, which the iOS engine cannot open (see src/ffi/ffi.zig).
     field("spelling_corrections", 0, everywhere & ~Platform.ios.bit()),
-    // Experimental key-slip corrections (KeySlip.zig), off by default. Layout
-    // confusions need the Byakaron.db corrector: not on iOS, and the web's
+    // Key-slip corrections (KeySlip.zig). Layout confusions, still
+    // experimental and off by default, need the Byakaron.db corrector: not on iOS, and the web's
     // /api/spell does not take them; slips into Avro's dictionary work there.
     field("layout_confusions", 0, everywhere & ~Platform.ios.bit() & ~Platform.web.bit()),
     field("key_slip_corrections", 0, everywhere),
@@ -430,12 +441,21 @@ test "manifest text in each language, and the language for a tag" {
     try testing.expect(manifest[0].shownOn(.android));
 }
 
-test "key-slip corrections are off until turned on, touches only on phones" {
+test "key slips and touch position are on, layout confusions off, touches only on phones" {
     const s: Settings = .{};
-    try testing.expect(!s.layout_confusions and !s.key_slip_corrections and !s.touch_corrections);
+    try testing.expect(!s.layout_confusions and s.key_slip_corrections and s.touch_corrections);
     for (manifest) |f| if (std.mem.eql(u8, f.key, "touch_corrections")) {
         try testing.expect(f.shownOn(.android) and f.shownOn(.ios) and !f.shownOn(.macos) and !f.shownOn(.web));
     };
+}
+
+test "a version 1 file gets key slips and touch position turned on" {
+    const a = testing.allocator;
+    const old = try parse(a, "{\"version\": 1, \"key_slip_corrections\": false, \"touch_corrections\": false}");
+    try testing.expect(old.key_slip_corrections and old.touch_corrections);
+    try testing.expectEqual(current_version, old.version);
+    const now = try parse(a, "{\"version\": 2, \"key_slip_corrections\": false, \"touch_corrections\": false}");
+    try testing.expect(!now.key_slip_corrections and !now.touch_corrections);
 }
 
 test "defaults follow iAvro" {
