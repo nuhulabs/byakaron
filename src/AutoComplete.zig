@@ -85,6 +85,12 @@ pub fn contains(self: *const AutoComplete, word: []const u8) bool {
     return self.vtable.contains(self.ctx, word);
 }
 
+/// `word` is a real word: in Avro's lexicon, or one of its words with a final
+/// ো or ও that the corpus attests (আমাদেরও, `keepsO`).
+pub fn isWord(self: *const AutoComplete, word: []const u8) bool {
+    return self.contains(word) or keepsO(self, word);
+}
+
 /// Ranked prefix completions: shortest first, then lexicographic, then frequency.
 pub fn prefixSuggest(
     self: *AutoComplete,

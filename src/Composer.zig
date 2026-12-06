@@ -737,9 +737,11 @@ pub const autocorrect_milli_local: i64 = 450;
 /// corrections were asked for), highlight the correction the decoder is sure
 /// of, so Space commits it, as a phone's autocorrect does. The word as typed
 /// stays in the list. A ranking corrector that has not answered yet is
-/// waited for.
+/// waited for. What was typed is never replaced when it is a real word Avro
+/// only spelled out (amaderoO: আমাদেরও): the corrections are listed, not typed.
 fn autocorrect(self: *Composer, start: usize, ranked: ?bool) void {
     if (self.user_moved or !self.settings.suggestions) return;
+    if (self.ac().isWord(self.literal)) return;
     if (!self.settings.autocorrect and !self.settings.key_slip_corrections) return;
     if (start >= self.items.items.len) return;
     if (ranked == false) return;
@@ -1695,9 +1697,7 @@ test "space commits each word in typing.test.zon, suggestions on and off" {
     defer h.deinit();
     var failed: usize = 0;
     for ([_]bool{ true, false }) |suggestions| {
-        // Avro's own typing: key slips would take amaderoO to the আমাদের
-        // typed just before it (one extra key, a word the user types).
-        try h.c.setSettings(.{ .suggestions = suggestions, .key_slip_corrections = false });
+        try h.c.setSettings(.{ .suggestions = suggestions });
         for (typing_cases) |c| {
             try h.typed(c.typed);
             const commit = (try h.c.key(.space, .{})).commit;
@@ -1853,6 +1853,25 @@ test "key slips: off, what was typed; on, a word one slip away in Avro's diction
     try testing.expect(found);
     // Never in place of what was typed: Avro's list comes first.
     try testing.expectEqualStrings("ইতিবাস", h.c.preedit());
+}
+
+test "a real word typed is never replaced by a key slip, only listed with it" {
+    var h: Harness = undefined;
+    try h.init();
+    defer h.deinit();
+    // আমাদের typed often makes its slip cheap enough to type.
+    for (0..3) |_| {
+        try h.typed("amader");
+        _ = try h.c.key(.space, .{});
+    }
+    // amaderoO is আমাদেরও, a word (আমাদের and the particle ও): kept.
+    try h.typed("amaderoO");
+    try testing.expectEqualStrings("আমাদেরও", h.c.preedit());
+    try testing.expect(!h.c.autocorrecting());
+    var slip_listed = false;
+    for (h.c.candidates()) |w| slip_listed = slip_listed or std.mem.eql(u8, w, "আমাদের");
+    try testing.expect(slip_listed);
+    try testing.expectEqualStrings("আমাদেরও ", (try h.c.key(.space, .{})).commit);
 }
 
 test "KeySlip's key letters are what Avro types for each key" {
