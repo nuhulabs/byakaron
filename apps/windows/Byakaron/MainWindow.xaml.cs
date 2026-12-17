@@ -123,9 +123,17 @@ public sealed partial class MainWindow : Window
         {
             // Cleared, or a correction rewrote the text: a word being typed
             // with Avro typing has no place in it any more.
+            var selecTionStart = EditorTextBox.SelectionStart;
+            var selecTionLength = EditorTextBox.SelectionLength;
+
             DropWord();
             _suppressEditorSync = true;
             EditorTextBox.Text = _checker.Text;
+
+            var start = Math.Min(selecTionStart, EditorTextBox.Text.Length);
+            var length = Math.Min(selecTionLength, EditorTextBox.Text.Length - start);
+            EditorTextBox.Select(start, length);
+
             _suppressEditorSync = false;
         }
 

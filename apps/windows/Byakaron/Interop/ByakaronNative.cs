@@ -99,6 +99,7 @@ internal static partial class ByakaronNative
         public nuint PageCount;
         public nint Latin;
         public nint Literal;
+        public int AutoCorrected;
     }
 
     /// <summary>Called on the composer's worker thread when spelling corrections arrive.</summary>
