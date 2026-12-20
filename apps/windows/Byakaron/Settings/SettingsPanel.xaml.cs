@@ -16,24 +16,23 @@ namespace Byakaron.Settings;
 /// and written through <see cref="ByakaronSettings"/> (a composer on the
 /// keyboard's data directory); the keyboard picks them up at its next word.
 /// </summary>
-public sealed partial class SettingsPanel : UserControl
+public sealed partial class SettingsPanel : UserControl, IDisposable
 {
     private readonly ByakaronSettings? _store;
     private readonly List<Control> _settingControls = new();
     private bool _loading = true;
+    private bool _disposed;
 
     public SettingsPanel()
     {
         InitializeComponent();
         _store = ByakaronSettings.Open();
-        Unloaded += (_, _) => _store?.Dispose();
 
         BuildSetup();
         BuildSettings();
         BuildLayout();
         RefreshUserWords();
         Updates.Updater.Shared.StateChanged += RefreshUpdateStatus;
-        Unloaded += (_, _) => Updates.Updater.Shared.StateChanged -= RefreshUpdateStatus;
         RefreshUpdateStatus();
         if (_store is null)
         {
@@ -47,6 +46,14 @@ public sealed partial class SettingsPanel : UserControl
             }
         }
         _loading = false;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _store?.Dispose();
+        Updates.Updater.Shared.StateChanged -= RefreshUpdateStatus;
     }
 
     private void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)

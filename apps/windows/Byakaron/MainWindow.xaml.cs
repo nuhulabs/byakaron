@@ -204,13 +204,14 @@ public sealed partial class MainWindow : Window
 
     private async void SettingsButton_Click(object sender, RoutedEventArgs e)
     {
+        using var settingsPanel = new SettingsPanel();
         var dialog = new ContentDialog
         {
             XamlRoot = RootGrid.XamlRoot,
             Title = "Settings",
             CloseButtonText = "Done",
             DefaultButton = ContentDialogButton.Close,
-            Content = new SettingsPanel(),
+            Content = settingsPanel,
         };
         await dialog.ShowAsync();
     }
