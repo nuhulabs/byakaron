@@ -1,7 +1,7 @@
 .{
     .vowel = "aeiou",
     .consonant = "bcdfghjklmnpqrstvwxyz",
-    .casesensitive = "oiudgjnrstyz",
+    .casesensitive = "hoiudgjnrstyz",
     .patterns = .{
         .{ .find = "NgkSh", .replace = "ঙ্ক্ষ" },
         .{ .find = "Ngkkh", .replace = "ঙ্ক্ষ" },
