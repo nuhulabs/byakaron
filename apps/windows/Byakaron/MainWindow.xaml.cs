@@ -20,6 +20,7 @@ public sealed partial class MainWindow : Window
     private readonly DispatcherQueue _dispatcher;
     private bool _sidebarVisible = true;
     private bool _suppressEditorSync;
+    private bool _dialogShowing;
 
     private static readonly string SampleText =
         "আমি বাংলায় লিখি। গিয়ে দেখি নদী বয়ে চলে। হয়ে যায় সন্ধ্যা, দিয়ে রাখি বাতি। " +
@@ -123,9 +124,17 @@ public sealed partial class MainWindow : Window
         {
             // Cleared, or a correction rewrote the text: a word being typed
             // with Avro typing has no place in it any more.
+            var selecTionStart = EditorTextBox.SelectionStart;
+            var selecTionLength = EditorTextBox.SelectionLength;
+
             DropWord();
             _suppressEditorSync = true;
             EditorTextBox.Text = _checker.Text;
+
+            var start = Math.Min(selecTionStart, EditorTextBox.Text.Length);
+            var length = Math.Min(selecTionLength, EditorTextBox.Text.Length - start);
+            EditorTextBox.Select(start, length);
+
             _suppressEditorSync = false;
         }
 
@@ -196,89 +205,117 @@ public sealed partial class MainWindow : Window
 
     private async void SettingsButton_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new ContentDialog
+        if (_dialogShowing) return;
+        _dialogShowing = true;
+        try
         {
-            XamlRoot = RootGrid.XamlRoot,
-            Title = "Settings",
-            CloseButtonText = "Done",
-            DefaultButton = ContentDialogButton.Close,
-            Content = new SettingsPanel(),
-        };
-        await dialog.ShowAsync();
+            using var settingsPanel = new SettingsPanel();
+            var dialog = new ContentDialog
+            {
+                XamlRoot = RootGrid.XamlRoot,
+                Title = "Settings",
+                CloseButtonText = "Done",
+                DefaultButton = ContentDialogButton.Close,
+                Content = settingsPanel,
+            };
+            await dialog.ShowAsync();
+        }
+        finally
+        {
+            _dialogShowing = false;
+        }
     }
 
     private const string WebsiteUrl = "https://byakaron.com";
 
     private async void AboutButton_Click(object sender, RoutedEventArgs e)
     {
-        var website = new HyperlinkButton { Content = "byakaron.com", Padding = new Thickness(0) };
-        website.Click += async (_, _) => await Windows.System.Launcher.LaunchUriAsync(new Uri(WebsiteUrl));
-
-        var content = new StackPanel { Spacing = 6 };
-        content.Children.Add(new TextBlock { Text = "Byakaron", FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-        content.Children.Add(new TextBlock
+        if (_dialogShowing) return;
+        _dialogShowing = true;
+        try
         {
-            Text = $"Version {Updates.Updater.Shared.CurrentVersion}",
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-        });
-        content.Children.Add(new TextBlock { Text = "Developed by Nuhu Labs", Margin = new Thickness(0, 6, 0, 0) });
-        content.Children.Add(website);
+            var website = new HyperlinkButton { Content = "byakaron.com", Padding = new Thickness(0) };
+            website.Click += async (_, _) => await Windows.System.Launcher.LaunchUriAsync(new Uri(WebsiteUrl));
 
-        var dialog = new ContentDialog
+            var content = new StackPanel { Spacing = 6 };
+            content.Children.Add(new TextBlock { Text = "Byakaron", FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            content.Children.Add(new TextBlock
+            {
+                Text = $"Version {Updates.Updater.Shared.CurrentVersion}",
+                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            });
+            content.Children.Add(new TextBlock { Text = "Developed by Nuhu Labs", Margin = new Thickness(0, 6, 0, 0) });
+            content.Children.Add(website);
+
+            var dialog = new ContentDialog
+            {
+                XamlRoot = RootGrid.XamlRoot,
+                Title = "About Byakaron",
+                CloseButtonText = "Close",
+                DefaultButton = ContentDialogButton.Close,
+                Content = content,
+            };
+            await dialog.ShowAsync();
+        }
+        finally
         {
-            XamlRoot = RootGrid.XamlRoot,
-            Title = "About Byakaron",
-            CloseButtonText = "Close",
-            DefaultButton = ContentDialogButton.Close,
-            Content = content,
-        };
-        await dialog.ShowAsync();
+            _dialogShowing = false;
+        }
     }
 
     private async void KeyboardButton_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new ContentDialog
+        if (_dialogShowing) return;
+        _dialogShowing = true;
+        try
         {
-            XamlRoot = RootGrid.XamlRoot,
-            Title = "Byakaron keyboard",
-            PrimaryButtonText = "Install keyboard",
-            SecondaryButtonText = "Language settings",
-            CloseButtonText = "Close",
-            DefaultButton = ContentDialogButton.Primary,
-            Content = new TextBlock
-            {
-                Text =
-                    "Adds the Byakaron Phonetic keyboard under Bangla (Bangladesh), so you can " +
-                    "type Bangla in every app.\n\n" +
-                    "After installing, switch to it with Win+Space or the language button on " +
-                    "the taskbar, then type Bangla the way it sounds (ami → আমি).\n\n" +
-                    (Keyboard.KeyboardInstaller.IsTipPresentOnDisk()
-                        ? "The keyboard is installed."
-                        : "Not installed yet."),
-                TextWrapping = TextWrapping.Wrap,
-            },
-        };
-
-        var result = await dialog.ShowAsync();
-        if (result == ContentDialogResult.Primary)
-        {
-            var install = await Keyboard.KeyboardInstaller.EnsureInstalledAsync();
-            var done = new ContentDialog
+            var dialog = new ContentDialog
             {
                 XamlRoot = RootGrid.XamlRoot,
-                Title = install.Success ? "Keyboard ready" : "Install failed",
-                Content = install.Message,
-                CloseButtonText = "OK",
+                Title = "Byakaron keyboard",
+                PrimaryButtonText = "Install keyboard",
+                SecondaryButtonText = "Language settings",
+                CloseButtonText = "Close",
+                DefaultButton = ContentDialogButton.Primary,
+                Content = new TextBlock
+                {
+                    Text =
+                        "Adds the Byakaron Phonetic keyboard under Bangla (Bangladesh), so you can " +
+                        "type Bangla in every app.\n\n" +
+                        "After installing, switch to it with Win+Space or the language button on " +
+                        "the taskbar, then type Bangla the way it sounds (ami → আমি).\n\n" +
+                        (Keyboard.KeyboardInstaller.IsTipPresentOnDisk()
+                            ? "The keyboard is installed."
+                            : "Not installed yet."),
+                    TextWrapping = TextWrapping.Wrap,
+                },
             };
-            await done.ShowAsync();
-            if (install.Success)
+
+            var result = await dialog.ShowAsync();
+            if (result == ContentDialogResult.Primary)
+            {
+                var install = await Keyboard.KeyboardInstaller.EnsureInstalledAsync();
+                var done = new ContentDialog
+                {
+                    XamlRoot = RootGrid.XamlRoot,
+                    Title = install.Success ? "Keyboard ready" : "Install failed",
+                    Content = install.Message,
+                    CloseButtonText = "OK",
+                };
+                await done.ShowAsync();
+                if (install.Success)
+                {
+                    await Keyboard.KeyboardInstaller.OpenLanguageSettingsAsync();
+                }
+            }
+            else if (result == ContentDialogResult.Secondary)
             {
                 await Keyboard.KeyboardInstaller.OpenLanguageSettingsAsync();
             }
         }
-        else if (result == ContentDialogResult.Secondary)
+        finally
         {
-            await Keyboard.KeyboardInstaller.OpenLanguageSettingsAsync();
+            _dialogShowing = false;
         }
     }
 
