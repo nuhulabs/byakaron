@@ -112,6 +112,7 @@
         .{ .find = "spl", .replace = "স্প্ল" },
         .{ .find = "sth", .replace = "স্থ" },
         .{ .find = "t``", .replace = "ৎ" },
+        .{ .find = "TH", .replace = "ৎ" },
         .{ .find = "tth", .replace = "ত্থ" },
         .{ .find = ",,", .replace = "্‌" },
         .{ .find = "..", .replace = "।।" },
@@ -215,6 +216,7 @@
         .{ .find = "hl", .replace = "হ্ল" },
         .{ .find = "hm", .replace = "হ্ম" },
         .{ .find = "hn", .replace = "হ্ন" },
+        .{ .find = "hs", .replace = "‍্" },
         .{ .find = "i`", .replace = "ি" },
         .{ .find = "jh", .replace = "ঝ" },
         .{ .find = "jj", .replace = "জ্জ" },
@@ -403,6 +405,7 @@
         .{ .find = "8", .replace = "৮" },
         .{ .find = "9", .replace = "৯" },
         .{ .find = ":", .replace = "ঃ" },
+        .{ .find = "HH", .replace = "ঃ" },
         .{ .find = "D", .replace = "ড" },
         .{ .find = "G", .replace = "গ" },
         .{
@@ -460,6 +463,8 @@
         .{ .find = "Y", .replace = "য়" },
         .{ .find = "Z", .replace = "্য" },
         .{ .find = "^", .replace = "ঁ" },
+        .{ .find = "qq", .replace = "ঁ" },
+        .{ .find = "cb", .replace = "ঁ" },
         .{ .find = "`", .replace = "" },
         .{
             .find = "a",
