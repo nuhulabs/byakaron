@@ -25,7 +25,7 @@ const consonants = [_]Entry{
     .{ .bangla = "প", .keys = "p" },      .{ .bangla = "ফ", .keys = "ph, f" }, .{ .bangla = "ব", .keys = "b" },    .{ .bangla = "ভ", .keys = "bh, v" },  .{ .bangla = "ম", .keys = "m" },
     .{ .bangla = "য", .keys = "z" },      .{ .bangla = "র", .keys = "r" },     .{ .bangla = "ল", .keys = "l" },    .{ .bangla = "শ", .keys = "sh, S" },  .{ .bangla = "ষ", .keys = "Sh" },
     .{ .bangla = "স", .keys = "s" },      .{ .bangla = "হ", .keys = "h" },     .{ .bangla = "ড়", .keys = "R" },    .{ .bangla = "ঢ়", .keys = "Rh" },     .{ .bangla = "য়", .keys = "y, Y" },
-    .{ .bangla = "ৎ", .keys = "t``" },    .{ .bangla = "ং", .keys = "ng" },    .{ .bangla = "ঃ", .keys = ":" },    .{ .bangla = "ঁ", .keys = "^" },
+    .{ .bangla = "ৎ", .keys = "t``, TH" },    .{ .bangla = "ং", .keys = "ng" },    .{ .bangla = "ঃ", .keys = ":, HH" },    .{ .bangla = "ঁ", .keys = "^, qq, cb" },
 };
 
 const vowels = [_]Entry{
@@ -39,6 +39,7 @@ const special = [_]Entry{
     .{ .bangla = "ক্য য-ফলা", .keys = "ky, kZ" }, .{ .bangla = "ক্র র-ফলা", .keys = "kr" },  .{ .bangla = "ক্ব ব-ফলা", .keys = "kw" },
     .{ .bangla = "র্ক রেফ", .keys = "rrk" },      .{ .bangla = "ক্‌ হসন্ত", .keys = "k,," }, .{ .bangla = "কক, ক্ক নয়", .keys = "k`k" },
     .{ .bangla = "। দাড়ি", .keys = "." },        .{ .bangla = "৳ টাকা", .keys = "$" },
+    .{ .bangla = " ् হসন্ত", .keys = "hs"},
 };
 
 const numbers = [_]Entry{
