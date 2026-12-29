@@ -1527,6 +1527,51 @@ export fn Java_com_byakaron_engine_ByakaronEngine_nativeUserdictRemove(
     return ffi.byakaron_userdict_remove(jc.composer, w);
 }
 
+export fn Java_com_byakaron_engine_ByakaronEngine_nativeLayoutSectionCount(
+    env: *jni.cjni.JNIEnv,
+    thiz: jni.jobject,
+) callconv(.c) jni.jint {
+    _ = env;
+    _ = thiz;
+    return @intCast(ffi.byakaron_layout_section_count());
+}
+
+/// The section title followed by each Bangla entry and its Avro key sequence.
+export fn Java_com_byakaron_engine_ByakaronEngine_nativeLayoutSection(
+    env: *jni.cjni.JNIEnv,
+    thiz: jni.jobject,
+    index: jni.jint,
+) callconv(.c) jni.jobjectArray {
+    _ = thiz;
+    const j_env = jni.JNIEnv.warp(env);
+    if (index < 0) return emptyStringArray(&j_env);
+
+    var title: [*:0]const u8 = undefined;
+    var entry_count: usize = 0;
+    const section_index: usize = @intCast(index);
+    if (ffi.byakaron_layout_section_info(section_index, &title, &entry_count) != 0)
+        return emptyStringArray(&j_env);
+
+    const string_class = j_env.findClass("java/lang/String");
+    const result = j_env.newObjectArray(@intCast(1 + entry_count * 2), string_class, null);
+    const j_title = j_env.newStringUTF(title);
+    j_env.setObjectArrayElement(result, 0, j_title);
+    j_env.deleteLocalRef(j_title);
+
+    for (0..entry_count) |i| {
+        var entry: ffi.ByakaronLayoutEntry = undefined;
+        if (ffi.byakaron_layout_entry(section_index, i, &entry) != 0) continue;
+        const bangla = j_env.newStringUTF(entry.bangla);
+        const keys = j_env.newStringUTF(entry.keys);
+        const base: jni.jint = @intCast(1 + i * 2);
+        j_env.setObjectArrayElement(result, base, bangla);
+        j_env.setObjectArrayElement(result, base + 1, keys);
+        j_env.deleteLocalRef(bangla);
+        j_env.deleteLocalRef(keys);
+    }
+    return result;
+}
+
 // Silence unused helper when all callers are optimized out in some builds.
 comptime {
     _ = emptyStringArray;
