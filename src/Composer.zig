@@ -14,7 +14,7 @@
 //!   on the current page; a pick (or a click) commits the word and a space.
 //!   Moving the highlight teaches Avro the choice.
 //! - With `suggestions` off (phonetic mode) the word is transliterated exactly,
-//!   with no list.
+//!   with no list, unless Windows' show-suggestions setting is enabled.
 //! After Avro's list come personal-dictionary words starting with the
 //! transliteration and, when Avro found no dictionary word, spelling
 //! corrections.
@@ -316,9 +316,14 @@ pub fn autocorrecting(self: Composer) bool {
     return word.len > 0 and self.autocorrected and !self.user_moved and !std.mem.eql(u8, word, self.literal);
 }
 
+fn showSuggestionsWhenAutocorrectOff(self: Composer) bool {
+    return builtin.os.tag == .windows and self.settings.show_suggestions_when_autocorrect_off;
+}
+
 pub fn panelVisible(self: Composer) bool {
-    if (self.settings.strip_mode) return self.composing() and self.settings.suggestions and self.items.items.len > 0;
-    return self.composing() and self.settings.suggestions and self.items.items.len > 1;
+    const show_suggestions = self.settings.suggestions or self.showSuggestionsWhenAutocorrectOff();
+    if (self.settings.strip_mode) return self.composing() and show_suggestions and self.items.items.len > 0;
+    return self.composing() and show_suggestions and self.items.items.len > 1;
 }
 
 fn perPage(self: Composer) usize {
@@ -525,7 +530,8 @@ pub fn refresh(self: *Composer) !void {
         null;
     defer if (keep) |k| self.gpa.free(k);
 
-    var fresh = try self.ac().suggestWith(self.gpa, self.latin.items, .{ .dictionary = self.settings.suggestions });
+    const show_suggestions = self.settings.suggestions or self.showSuggestionsWhenAutocorrectOff();
+    var fresh = try self.ac().suggestWith(self.gpa, self.latin.items, .{ .dictionary = show_suggestions });
     errdefer fresh.deinit();
     self.clearList();
     _ = self.extras.reset(.retain_capacity);
@@ -551,6 +557,14 @@ pub fn refresh(self: *Composer) !void {
         self.contextPick();
         if (prefix_words or self.settings.strip_mode) try self.addPrefixWords();
         try self.stabilize();
+    } else if (self.showSuggestionsWhenAutocorrectOff()) {
+        self.literal = try self.ac().transliterate(self.gpa, self.extras.allocator(), self.latin.items);
+        for (self.items.items, 0..) |item, i| {
+            if (std.mem.eql(u8, item, self.literal)) {
+                self.highlight = i;
+                break;
+            }
+        }
     } else if (self.items.items.len > 0) {
         // Phonetic mode's one candidate is the transliteration.
         self.literal = self.items.items[0];
@@ -1686,6 +1700,21 @@ test "phonetic mode: exact transliteration, no panel" {
     try testing.expect(!h.c.panelVisible());
     try testing.expectEqualStrings("ভালো", h.c.preedit());
     try testing.expectEqualStrings("ভালো ", (try h.c.key(.space, .{})).commit);
+}
+
+test "Windows shows candidates in phonetic mode without auto-correcting" {
+    var h: Harness = undefined;
+    try h.init();
+    defer h.deinit();
+    try h.c.setSettings(.{
+        .suggestions = false,
+        .show_suggestions_when_autocorrect_off = true,
+    });
+    try h.typed("bhalo");
+    try testing.expect(h.c.panelVisible());
+    try testing.expect(h.c.candidates().len > 1);
+    try testing.expectEqualStrings("ভাল", h.c.preedit());
+    try testing.expectEqualStrings("ভাল ", (try h.c.key(.space, .{})).commit);
 }
 
 const Typing = struct { typed: []const u8, suggestions: []const u8, phonetic: []const u8 };

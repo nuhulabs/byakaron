@@ -11,6 +11,8 @@
     .typing_hint = "পরের শব্দ থেকে কার্যকর হয়।",
     .suggestions = "স্বয়ংক্রিয় সংশোধন",
     .suggestions_hint = "টাইপের সময় শব্দ দেখায় ও ঠিক করে। বন্ধ থাকলে প্রতিটি শব্দ ঠিক যেমন বানান করেন তেমন টাইপ হয়।",
+    .show_suggestions_when_autocorrect_off = "স্বয়ংক্রিয় সংশোধন বন্ধ থাকলেও পরামর্শ দেখান",
+    .show_suggestions_when_autocorrect_off_hint = "স্বয়ংক্রিয়ভাবে সংশোধন না করে সম্ভাব্য শব্দ দেখান। নিজে কোনো শব্দ না বাছলে স্পেসে টাইপ করা প্রতিবর্ণীকরণই থাকবে।",
     .spelling_corrections = "বানান ঠিক করুন",
     .spelling_corrections_hint = "sonar লিখে সনার এলে সোনার দেখায়।",
     .layout_confusions = "পাশের অক্ষর (পরীক্ষা)",

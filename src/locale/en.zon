@@ -20,6 +20,8 @@
     .typing_hint = "Changes apply from your next word.",
     .suggestions = "Auto-correction",
     .suggestions_hint = "Suggests and fixes words as you type. Off, each word is typed exactly as you spell it.",
+    .show_suggestions_when_autocorrect_off = "Show suggestions when auto-correction is off",
+    .show_suggestions_when_autocorrect_off_hint = "Show candidate words without automatic corrections. Space keeps the typed transliteration unless you choose a candidate.",
     .spelling_corrections = "Fix spelling",
     .spelling_corrections_hint = "Suggest সোনার when sonar comes out as সনার.",
     .layout_confusions = "Nearby letters (test)",

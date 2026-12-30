@@ -23,9 +23,10 @@ pub const max_candidates_per_page = 9;
 
 version: u32 = current_version,
 /// Auto-correction: Avro dictionary mode (iAvro "IncludeDictionary"):
-/// candidates, autocorrect and suffix forms. Off is plain phonetic mode: what is typed is transliterated
-/// exactly, with no candidate list.
+/// candidates, autocorrect and suffix forms. Off is plain phonetic mode.
 suggestions: bool = true,
+/// Windows: show Avro candidates in phonetic mode without enabling autocorrection.
+show_suggestions_when_autocorrect_off: bool = false,
 /// After Avro's list, spelling corrections from Byakaron.db when Avro found no
 /// dictionary word.
 spelling_corrections: bool = true,
@@ -238,6 +239,7 @@ pub const internal = [_][]const u8{ "version", "strip_mode", "learned_reset" };
 pub const manifest = [_]Field{
     // iOS follows its own Settings › General › Keyboard › Auto-Correction.
     field("suggestions", 0, everywhere & ~Platform.ios.bit()),
+    field("show_suggestions_when_autocorrect_off", 0, Platform.windows.bit()),
     // Needs Byakaron.db, which the iOS engine cannot open (see src/ffi/ffi.zig).
     field("spelling_corrections", 0, everywhere & ~Platform.ios.bit()),
     // Key-slip corrections (KeySlip.zig). Layout confusions, still
@@ -410,13 +412,16 @@ test "the manifest covers every setting, and value/setValue round trip" {
 
     var s: Settings = .{};
     try testing.expectEqual(@as(?i32, 1), s.value("suggestions"));
+    try testing.expectEqual(@as(?i32, 0), s.value("show_suggestions_when_autocorrect_off"));
     try testing.expectEqual(@as(?i32, 9), s.value("candidates_per_page"));
     try testing.expectEqual(@as(?i32, null), s.value("version"));
     try testing.expect(s.setValue("suggestions", 0));
+    try testing.expect(s.setValue("show_suggestions_when_autocorrect_off", 1));
     try testing.expect(s.setValue("candidate_orientation", 1));
     try testing.expect(s.setValue("candidates_per_page", 40));
     try testing.expect(!s.setValue("nope", 1));
     try testing.expect(!s.suggestions);
+    try testing.expect(s.show_suggestions_when_autocorrect_off);
     try testing.expectEqual(Orientation.vertical, s.candidate_orientation);
     try testing.expectEqual(@as(u8, max_candidates_per_page), s.candidates_per_page);
     try testing.expect(s.setValue("candidate_orientation", -3));
@@ -437,6 +442,13 @@ test "manifest text in each language, and the language for a tag" {
     try testing.expectEqualStrings("Words per page", per_page.title[@backingInt(Language.en)]);
     try testing.expect(!manifest[0].shownOn(.ios));
     try testing.expect(!manifest[1].shownOn(.ios));
+    const windows_suggestions = manifest[fieldIndex("show_suggestions_when_autocorrect_off")];
+    try testing.expect(windows_suggestions.shownOn(.windows));
+    try testing.expect(!windows_suggestions.shownOn(.macos));
+    try testing.expect(!windows_suggestions.shownOn(.linux));
+    try testing.expect(!windows_suggestions.shownOn(.android));
+    try testing.expect(!windows_suggestions.shownOn(.ios));
+    try testing.expect(!windows_suggestions.shownOn(.web));
     try testing.expect(manifest[fieldIndex("learn_choices")].shownOn(.ios));
     try testing.expect(manifest[0].shownOn(.android));
 }
