@@ -177,14 +177,14 @@ const terminals = [_]Terminal{
     .{ .id = "lp-term-windows", .name = "Windows", .icon = icons.windows, .prompt = "PS>", .note = "In PowerShell; runs the quiet Setup.exe. Script:", .script = "/install.ps1", .windows = true },
 };
 
-pub fn Page(ctx: zx.PageContext) !zx.Component {
-    meta.set(ctx.data, .{ .path = "/" });
-    const list = try platforms(ctx.arena);
-    const notes = try std.fmt.allocPrint(ctx.arena, "https://github.com/{s}/releases/latest", .{catalog.repo});
-    const unix_cmd = try std.fmt.allocPrint(ctx.arena, "curl -fsSL {s}/install.sh | bash", .{catalog.site});
-    const win_cmd = try std.fmt.allocPrint(ctx.arena, "irm {s}/install.ps1 | iex", .{catalog.site});
+pub fn Page(page: zx.Page) !zx.Component {
+    meta.set(page.store, .{ .path = "/" });
+    const list = try platforms(page.arena);
+    const notes = try std.fmt.allocPrint(page.arena, "https://github.com/{s}/releases/latest", .{catalog.repo});
+    const unix_cmd = try std.fmt.allocPrint(page.arena, "curl -fsSL {s}/install.sh | bash", .{catalog.site});
+    const win_cmd = try std.fmt.allocPrint(page.arena, "irm {s}/install.ps1 | iex", .{catalog.site});
     return (
-        <main @allocator={ctx.arena} class="lp">
+        <main @allocator={page.arena} class="lp">
             <script src="/site.js"></script>
             <nav class="lp-nav">
                 <a class="lp-logo" href="/">
@@ -214,7 +214,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                 </div>
                 <div class="lp-glyphs" aria-hidden="true">
                     {for (glyphs) |g| (
-                        <span style={try std.fmt.allocPrint(ctx.arena, "left:{d}%;top:{d}%;font-size:{d}rem;transform:translate(-50%,-50%) rotate({d}deg)", .{ g.x, g.y, g.size, g.rot })}>{g.ch}</span>
+                        <span style={try std.fmt.allocPrint(page.arena, "left:{d}%;top:{d}%;font-size:{d}rem;transform:translate(-50%,-50%) rotate({d}deg)", .{ g.x, g.y, g.size, g.rot })}>{g.ch}</span>
                     )}
                 </div>
                 <div class="lp-demo" aria-hidden="true">
@@ -339,6 +339,6 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     );
 }
 
-pub const options: zx.PageOptions = .{
+pub const options: zx.Page.Options = .{
     .rendering = .prerendered,
 };

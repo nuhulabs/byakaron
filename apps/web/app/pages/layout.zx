@@ -1,8 +1,8 @@
-pub fn Layout(ctx: zx.LayoutContext, children: zx.Component) zx.Component {
-    const m = meta.get(ctx.data);
-    const url = std.fmt.allocPrint(ctx.arena, "{s}{s}", .{ meta.site, m.path }) catch meta.site;
+pub fn Layout(layout: zx.Layout, children: zx.Component) zx.Component {
+    const m = meta.get(layout.store);
+    const url = std.fmt.allocPrint(layout.arena, "{s}{s}", .{ meta.site, m.path }) catch meta.site;
     return (
-        <html @allocator={ctx.arena} lang="bn">
+        <html @allocator={layout.arena} lang="bn">
             <head>
                 <meta charset="UTF-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />

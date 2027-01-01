@@ -70,10 +70,10 @@ var saved_caret: ?Caret = null;
 /// instead of popping in and shifting the layout.
 var restored: bool = false;
 
-pub fn Page(ctx: zx.PageContext) !zx.Component {
-    seo.set(ctx.data, .{ .path = "/app", .title = "Bangla Spell Checker | Byakaron (ব্যাকরণ)", .description = "Type and check Bangla spelling in the browser with Byakaron: phonetic typing, suggestions and corrections, nothing to install." });
+pub fn Page(page: zx.Page) !zx.Component {
+    seo.set(page.store, .{ .path = "/app", .title = "Bangla Spell Checker | Byakaron (ব্যাকরণ)", .description = "Type and check Bangla spelling in the browser with Byakaron: phonetic typing, suggestions and corrections, nothing to install." });
     return (
-        <main @allocator={ctx.arena} class="app-shell">
+        <main @allocator={page.arena} class="app-shell">
             <nav class="lp-nav app-nav">
                 <a class="lp-logo" href="/">
                     <img src="/logo.svg" alt="" width="28" height="28" />
@@ -89,23 +89,23 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     );
 }
 
-pub fn SpellApp(ctx: *zx.ComponentContext) zx.Component {
-    const issues = collectIssues(ctx.allocator);
+pub fn SpellApp(allocator: zx.Allocator) zx.Component {
+    const issues = collectIssues(allocator);
     const unknown_count = issues.len;
     const sel_idx = clampIndex(selected_issue, unknown_count);
     const selected: ?Issue = if (unknown_count > 0) issues[sel_idx] else null;
     const word_count = results.len;
     const char_count = utf8Codepoints(draft_text);
     if (zx.platform.role == .client and !store_loaded) loadStore();
-    const menu = currentMenu(ctx.allocator);
+    const menu = currentMenu(allocator);
     const meta = std.fmt.allocPrint(
-        ctx.allocator,
+        allocator,
         "{d} words · {d} issues",
         .{ word_count, unknown_count },
     ) catch "-";
 
     return (
-        <div @allocator={ctx.allocator} class={if (restored) "app-layout" else "app-layout is-restoring"}>
+        <div @allocator={allocator} class={if (restored) "app-layout" else "app-layout is-restoring"}>
             <aside class="sidebar">
                 <h2 class="sidebar-title">Issues ({unknown_count})</h2>
                 <div class="issue-list">
@@ -336,7 +336,7 @@ fn finishWord() void {
 
 fn onEditorKeyDown(e: zx.client.Event) void {
     if (!transliterate_on) return;
-    const ke = e.as(zx.client.events.KeyboardEvent, zx.allocator);
+    const ke = e.as(zx.event.Keyboard, zx.allocator);
     if (ke.is_composing) return; // an OS input method is active
     const k = keyFor(ke.key) orelse return; // modifier keys alone
     const c = ensureComposer() orelse return;
@@ -682,7 +682,7 @@ const SpellCache = struct {
         self.dirty = false;
         const values = self.map.values();
         const keep = values[values.len -| max_entries..];
-        zx.kv.putAs(key, keep, .{}) catch {};
+        zx.kv.putAs(zx.allocator, key, keep, .{}) catch {};
     }
 };
 var spell_cache: SpellCache = .{};
@@ -702,11 +702,11 @@ fn setTimeout(comptime f: fn () void, ms: i32) void {
 }
 
 /// The editor's `<textarea>`, or null while it is not in the DOM. Call `deinit`.
-fn editorTextarea() ?zx.client.web.HTMLTextAreaElement {
+fn editorTextarea() ?zx.client.web.HtmlTextAreaElement {
     const document = zx.client.web.document();
     defer document.deinit();
     const el = document.getElementById("spell-text") orelse return null;
-    return el.as(zx.client.web.HTMLTextAreaElement);
+    return el.as(zx.client.web.HtmlTextAreaElement);
 }
 
 fn nowMs() i64 {
@@ -727,7 +727,7 @@ fn requestSpell(request: schema.Request, comptime callback: FetchCallback) bool 
     var body: std.Io.Writer.Allocating = .init(zx.allocator);
     defer body.deinit();
     zx.util.zxon.serialize(request, &body.writer, .{}) catch return false;
-    var client: zx.http.Client = .{ .io = zx.Io.default(), .allocator = zx.allocator };
+    var client: zx.http.Client = .{ .io = zx.io.default(), .allocator = zx.allocator };
     // The browser copies the payload into JS `fetch()` synchronously.
     client.fetchThen(.{
         .url = "/api/spell",
@@ -779,13 +779,13 @@ fn sectionClass(tab: SettingsTab) []const u8 {
     return if (settings_tab == tab) "settings-section" else "settings-section is-hidden";
 }
 
-pub fn SettingsPanel(ctx: *zx.ComponentContext) zx.Component {
+pub fn SettingsPanel(allocator: zx.Allocator) zx.Component {
     const c = ensureComposer();
     const s: Composer.Settings = if (c) |cc| cc.settings else .{};
     const words: []const []u8 = if (c) |cc| cc.user_words.words.items else &.{};
-    const per_page = std.fmt.allocPrint(ctx.allocator, "{d}", .{s.candidates_per_page}) catch "";
+    const per_page = std.fmt.allocPrint(allocator, "{d}", .{s.candidates_per_page}) catch "";
     return (
-        <section @allocator={ctx.allocator} class="settings-panel" aria-label="Keyboard settings">
+        <section @allocator={allocator} class="settings-panel" aria-label="Keyboard settings">
             <div class="segmented settings-tabs" role="tablist">
                 <button type="button" role="tab" class={tabClass(.typing)} aria-selected={if (settings_tab == .typing) "true" else "false"} value="typing" onclick={onSetSettingsTab}>{L.typing}</button>
                 <button type="button" role="tab" class={tabClass(.candidates)} aria-selected={if (settings_tab == .candidates) "true" else "false"} value="candidates" onclick={onSetSettingsTab}>{L.candidates}</button>
@@ -962,7 +962,7 @@ fn onAddUserWord(_: zx.client.Event) void {
     const c = ensureComposer() orelse return;
     const document = zx.client.web.document();
     defer document.deinit();
-    const el = (document.getElementById("userdict-word") orelse return).as(zx.client.web.HTMLInputElement);
+    const el = (document.getElementById("userdict-word") orelse return).as(zx.client.web.HtmlInputElement);
     defer el.deinit();
     const word = el.value(zx.allocator) catch return;
     if (c.addUserWord(word) catch false) el.setValue("");
@@ -1223,12 +1223,12 @@ fn saveCaret() void {
     const c: Caret = .{ .start = sel.start, .end = sel.end };
     if (saved_caret) |prev| if (prev.start == c.start and prev.end == c.end) return;
     saved_caret = c;
-    zx.kv.putAs(caret_key, c, .{}) catch {};
+    zx.kv.putAs(zx.allocator, caret_key, c, .{}) catch {};
 }
 
 fn saveResults() void {
     if (zx.platform.role != .client) return;
-    zx.kv.putAs(results_key, results, .{}) catch {};
+    zx.kv.putAs(zx.allocator, results_key, results, .{}) catch {};
 }
 
 fn saveDraft() void {
@@ -1239,7 +1239,7 @@ fn saveDraft() void {
 
 fn saveWebPrefs() void {
     if (zx.platform.role != .client) return;
-    zx.kv.putAs(prefs_key, WebPrefs{ .transliterate = transliterate_on }, .{}) catch {};
+    zx.kv.putAs(zx.allocator, prefs_key, WebPrefs{ .transliterate = transliterate_on }, .{}) catch {};
 }
 
 fn scheduleCheck() void {
@@ -1346,6 +1346,6 @@ fn replaceNthUnknown(
     return try out.toOwnedSlice(allocator);
 }
 
-pub const options: zx.PageOptions = .{
+pub const options: zx.Page.Options = .{
     .rendering = .prerendered,
 };

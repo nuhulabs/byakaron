@@ -18,16 +18,16 @@ pub const Meta = struct {
     description: []const u8 = default_description,
 };
 
-pub fn set(data: zx.PageData, m: Meta) void {
-    data.set("meta.path", m.path);
-    data.set("meta.title", m.title);
-    data.set("meta.description", m.description);
+pub fn set(store: zx.Page.Store, m: Meta) void {
+    store.set("meta.path", m.path);
+    store.set("meta.title", m.title);
+    store.set("meta.description", m.description);
 }
 
-pub fn get(data: zx.PageData) Meta {
+pub fn get(store: zx.Page.Store) Meta {
     return .{
-        .path = data.get("meta.path") orelse "/",
-        .title = data.get("meta.title") orelse default_title,
-        .description = data.get("meta.description") orelse default_description,
+        .path = store.get("meta.path") orelse "/",
+        .title = store.get("meta.title") orelse default_title,
+        .description = store.get("meta.description") orelse default_description,
     };
 }

@@ -18,18 +18,18 @@ var ac_sqlite_ready: bool = false;
 
 var ac_mem_backend: ?*AutoCompleteMem = null;
 
-/// Opens Byakaron.db read-only as `zx.db` on native targets. On wasm32-wasi ziex
+/// Opens Byakaron.db read-only as `zx.db` on native targets. On wasm32-freestanding ziex
 /// already binds `zx.db` to the platform database (D1 on Cloudflare).
 pub fn openLocalDb() !void {
     if (zx.platform.isWasm()) return;
     const allocator = std.heap.page_allocator;
     const root: []const u8 = if (std.c.getenv("ZIEX_ROOT_DIR")) |r| std.mem.span(r) else "zig-out";
     const path = try std.fs.path.join(allocator, &.{ root, "db", "Byakaron.db" });
-    std.Io.Dir.cwd().access(zx.Io.default(), path, .{}) catch {
+    std.Io.Dir.cwd().access(zx.io.default(), path, .{}) catch {
         std.log.warn("byakaron: no {s}; spell check is off (run `zig build gen -- db`)", .{path});
         return;
     };
-    zx.db = zx.Db.Sqlite.open(allocator, zx.Io.default(), .{ .scheme = "sqlite", .path = .{ .raw = path } }, .{
+    zx.db = zx.Db.Sqlite.open(allocator, zx.io.default(), .{ .scheme = "sqlite", .path = .{ .raw = path } }, .{
         .readonly = true,
         .create = false,
         // ziex's pooled mode forces `journal_mode=wal`, which a read-only

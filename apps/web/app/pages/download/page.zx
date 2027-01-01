@@ -11,14 +11,14 @@ const meta = @import("../../meta.zig");
 const catalog = @import("../../catalog.zig").catalog;
 const latest = @import("../../catalog.zig").latest;
 
-pub fn Page(ctx: zx.PageContext) !zx.Component {
-    meta.set(ctx.data, .{ .path = "/download", .title = "Download Byakaron | ব্যাকরণ", .description = "Download Byakaron, the Bangla keyboard and spell checker, for macOS, Windows, Linux (Ubuntu, Debian, Arch) and Android, or install it with one command." });
-    const notes = try std.fmt.allocPrint(ctx.arena, "https://github.com/{s}/releases/latest", .{catalog.repo});
-    const sums = try latest(ctx.arena, "SHA256SUMS");
-    const unix_cmd = try std.fmt.allocPrint(ctx.arena, "curl -fsSL {s}/install.sh | bash", .{catalog.site});
-    const win_cmd = try std.fmt.allocPrint(ctx.arena, "irm {s}/install.ps1 | iex", .{catalog.site});
+pub fn Page(page: zx.Page) !zx.Component {
+    meta.set(page.store, .{ .path = "/download", .title = "Download Byakaron | ব্যাকরণ", .description = "Download Byakaron, the Bangla keyboard and spell checker, for macOS, Windows, Linux (Ubuntu, Debian, Arch) and Android, or install it with one command." });
+    const notes = try std.fmt.allocPrint(page.arena, "https://github.com/{s}/releases/latest", .{catalog.repo});
+    const sums = try latest(page.arena, "SHA256SUMS");
+    const unix_cmd = try std.fmt.allocPrint(page.arena, "curl -fsSL {s}/install.sh | bash", .{catalog.site});
+    const win_cmd = try std.fmt.allocPrint(page.arena, "irm {s}/install.ps1 | iex", .{catalog.site});
     return (
-        <main @allocator={ctx.arena} class="dl-shell">
+        <main @allocator={page.arena} class="dl-shell">
             <script src="/site.js"></script>
             <header class="dl-hero">
                 <p class="dl-brand">byakaron</p>
@@ -69,7 +69,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                             </div>
                             <a
                                 class="dl-btn"
-                                href={try latest(ctx.arena, asset.file)}
+                                href={try latest(page.arena, asset.file)}
                                 download={asset.file}
                             >
                                 Download
@@ -82,6 +82,6 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     );
 }
 
-pub const options: zx.PageOptions = .{
+pub const options: zx.Page.Options = .{
     .rendering = .prerendered,
 };

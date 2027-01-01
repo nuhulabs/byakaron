@@ -6,6 +6,10 @@
 	"compatibility_flags": [
 		"nodejs_compat"
 	],
+	// The D1 binding ziex opens as `zx.db`.
+	"vars": {
+		"DATABASE_URL": "binding://DB"
+	},
 	"kv_namespaces": [
 		{
 			"binding": "KV",
@@ -22,7 +26,7 @@
 	],
 	"build": {
 		"watch_dir": "./app",
-		"command": "cd ../.. && zig build zx -- build --target=wasm32-wasi --release=small --prerender"
+		"command": "cd ../.. && zig build zx -- build --target=wasm32-freestanding --release=small --prerender"
 	},
 	"assets": {
 		"directory": "../../zig-out/static",

@@ -5,10 +5,10 @@ const zx = @import("zx");
 const meta = @import("../../meta.zig");
 const Body = @import("body.md");
 
-pub fn Page(ctx: zx.PageContext) zx.Component {
-    meta.set(ctx.data, .{ .path = "/policy", .title = "Privacy Policy | Byakaron Keyboard", .description = "How the Byakaron Keyboard for Android handles information: fully offline, no network access, no data collected." });
+pub fn Page(page: zx.Page) zx.Component {
+    meta.set(page.store, .{ .path = "/policy", .title = "Privacy Policy | Byakaron Keyboard", .description = "How the Byakaron Keyboard for Android handles information: fully offline, no network access, no data collected." });
     return (
-        <main @allocator={ctx.arena} class="policy">
+        <main @allocator={page.arena} class="policy">
             <nav class="policy-nav">
                 <a class="lp-logo" href="/">
                     <img src="/logo.svg" alt="" width="28" height="28" />
@@ -16,12 +16,12 @@ pub fn Page(ctx: zx.PageContext) zx.Component {
                 </a>
             </nav>
             <article class="policy-body">
-                {Body.render(ctx.arena)}
+                <Body />
             </article>
         </main>
     );
 }
 
-pub const options: zx.PageOptions = .{
+pub const options: zx.Page.Options = .{
     .rendering = .prerendered,
 };

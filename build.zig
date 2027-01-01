@@ -290,9 +290,9 @@ pub fn build(b: *std.Build) !void {
     // P/Invoke loads byakaron.dll, Android loads libbyakaron.so).
     // `-Dshared` selects dynamic linkage; defaults to true on Android.
     const is_android = target.result.os.tag == .linux and target.result.abi.isAndroid();
-    // wasm32-wasi is the web app's Cloudflare Workers build (apps/web/wrangler.jsonc):
+    // wasm32-freestanding is the web app's Cloudflare Workers build (apps/web/wrangler.jsonc):
     // the default install is just the web server there.
-    const is_wasi = target.result.os.tag == .wasi;
+    const is_edge = target.result.cpu.arch.isWasm();
     const shared = b.option(bool, "shared", "Build shared library (DLL/dylib/so) for FFI") orelse is_android;
     {
         const lib = b.addLibrary(.{
@@ -302,7 +302,7 @@ pub fn build(b: *std.Build) !void {
         });
         // Install the FFI header alongside the lib so consumers can find it.
         lib.installHeader(b.path("src/ffi/byakaron.h"), "byakaron.h");
-        if (!is_wasi) b.getInstallStep().dependOn(&b.addInstallArtifact(lib, .{}).step);
+        if (!is_edge) b.getInstallStep().dependOn(&b.addInstallArtifact(lib, .{}).step);
     }
 
     // Linux: IBus engine, GTK app, optional Fcitx5, against a pinned Ubuntu
@@ -310,7 +310,7 @@ pub fn build(b: *std.Build) !void {
     addLinux(b, &cli, target, optimize, mod, avro, packSpellDb(b, spell_db_tool, spell_db), &install_spell_db.step, locale);
 
     // Executable (only built for non-Android, non-wasm targets)
-    if (!is_android and !is_wasi) {
+    if (!is_android and !is_edge) {
         const exe = b.addExecutable(.{
             .name = "repl",
             .root_module = b.createModule(.{
@@ -395,8 +395,15 @@ pub fn build(b: *std.Build) !void {
         // The composer's settings JSON parsing needs f128 helpers (__divtf3, ...)
         // that Xcode's linker has no runtime for.
         mac_lib.bundle_compiler_rt = true;
+        // Zig does not put the static libraries it links (ziex's SQLite) into
+        // the archive, and Xcode links only this one.
+        const merge = b.addSystemCommand(&.{ "libtool", "-static", "-o" });
+        const mac_archive = merge.addOutputFileArg("libbyakaron.a");
+        for (mac_lib.getCompileDependencies(false)) |c| {
+            if (c.isStaticLibrary()) merge.addFileArg(c.getEmittedBin());
+        }
         const inputs = [_]*std.Build.Step{
-            &b.addInstallFileWithDir(mac_lib.getEmittedBin(), .{ .custom = "lib/macos" }, "libbyakaron.a").step,
+            &b.addInstallFileWithDir(mac_archive, .{ .custom = "lib/macos" }, "libbyakaron.a").step,
             &b.addInstallFileWithDir(b.path("src/ffi/byakaron.h"), .{ .custom = "lib/macos" }, "byakaron.h").step,
             // Imported by Core/Transliteration/BridgeHeader.h; Swift reads the
             // labels through tr(_:) in Core/Settings/ByakaronSettings.swift.
@@ -539,18 +546,17 @@ pub fn build(b: *std.Build) !void {
         });
         // `zx.db` is Byakaron.db. Natively SQLite is a library only and the app
         // opens zig-out/db/Byakaron.db read-only itself (apps/web/app/pages/spell.zig)
-        // instead of ziex's data/db/default.db; on wasm32-wasi (Cloudflare
+        // instead of ziex's data/db/default.db; on wasm32-freestanding (Cloudflare
         // Workers, apps/web/wrangler.jsonc) ziex binds it to the D1 database.
         // Client-side `zx.kv` (browser localStorage) keeps the draft and settings.
         const web = try ziex.init(b, web_exe, .{
             .app = .{
                 .path = b.path("apps/web/app"),
-                .server = .{ .backend = .std },
                 .features = .{
-                    .sqlite = if (is_wasi) .enabled else .{},
+                    .sqlite = if (is_edge) .enabled else .{},
                     .kv = .{ .client = .enabled },
                 },
-                .client = .{ .bindings = .{ .build = .enabled, .install_subdir = if (is_wasi) "bindings" else null } },
+                .client = .{ .bindings = .{ .build = .enabled, .install_subdir = if (is_edge) "bindings" else null } },
             },
             .cli = .{ .steps = .{ .dev = "web-dev", .serve = null } },
         });
@@ -806,12 +812,11 @@ fn addEngine(
     avro: AvroData,
     exported: bool,
 ) Engine {
-    // zx (ziex) with SQLite — used by Spell/Sqlite.zig. `app_opts` is required by
-    // zx.App even though we only consume zx.Db from the library.
+    // zx (ziex) with SQLite, used by Spell/Sqlite.zig.
     //
     // On iOS, ziex's SQLite (the amalgamation) needs C headers Zig does not ship
     // for iOS. There Spell/Sqlite.zig uses ziex's `db_sqlite` backend over
-    // Apple's libsqlite3 instead: its `c` is sqlite3.h alone, and the
+    // Apple's libsqlite3 instead: its `c` is declarations alone, and the
     // xcframework's module map links libsqlite3 (`link "sqlite3"`, see addIos).
     const is_ios = target.result.os.tag == .ios;
     const ziex_dep = b.dependency("ziex", .{
@@ -819,12 +824,15 @@ fn addEngine(
         .optimize = optimize,
         .lsp = false,
         .@"feature-sqlite" = !is_ios,
+        // Unlike `ziex.init`'s options: with the same ones the build shares one
+        // instance, and this `zx` would import the web app.
+        .@"feature-postgres" = false,
     });
     const zx_mod = ziex_dep.module("zx");
     const apple_sqlite_mod: ?*std.Build.Module = if (is_ios) blk: {
         const db_sqlite = ziex_dep.builder.dependency("db_sqlite", .{});
-        const header = b.addTranslateC(.{
-            .root_source_file = db_sqlite.builder.dependency("sqlite", .{}).path("sqlite3.h"),
+        const header = b.createModule(.{
+            .root_source_file = db_sqlite.path("src/c.zig"),
             .target = target,
             .optimize = optimize,
         });
@@ -832,7 +840,7 @@ fn addEngine(
             .root_source_file = db_sqlite.path("src/sqlite.zig"),
             .target = target,
             .optimize = optimize,
-            .imports = &.{.{ .name = "c", .module = header.createModule() }},
+            .imports = &.{.{ .name = "c", .module = header }},
         });
     } else null;
 
@@ -859,7 +867,6 @@ fn addEngine(
         m.addImport("cjni", cjni.createModule());
         break :blk m;
     } else null;
-    zx_mod.addOptions("app_opts", zxLibraryOptions(b));
 
     // Tokenizer-only module (no FFI / libc) for wasm-friendly consumers like apps/web.
     const tokenization_mod = module(b, exported, "tokenization", .{
@@ -1717,23 +1724,6 @@ fn linkLinux(b: *std.Build, m: *std.Build.Module, sysroot: ?Sysroot, pkgs: []con
     };
 }
 
-/// `app_opts` for a zx module used as a library (zx.Db, no zx.App server):
-/// zx.App requires it even when only zx.Db is consumed.
-fn zxLibraryOptions(b: *std.Build) *std.Build.Step.Options {
-    const app_opts = b.addOptions();
-    app_opts.addOption(?[]const u8, "app_base_path", null);
-    app_opts.addOption(?u16, "server_port", null);
-    app_opts.addOption(?[]const u8, "server_address", null);
-    app_opts.addOption([]const u8, "cli_command", "--");
-    app_opts.addOption(bool, "enable_httpz", false);
-    app_opts.addOption(bool, "feat_sqlite_server", false);
-    app_opts.addOption(bool, "feat_pg_server", false);
-    app_opts.addOption(bool, "feat_kv_server", false);
-    app_opts.addOption(bool, "feat_kv_client", false);
-    app_opts.addOption(bool, "feat_cache_server", false);
-    return app_opts;
-}
-
 /// src/build/sql.zig over a host-target zx with SQLite (ziex bundles it), for
 /// the host build tools.
 fn hostSqlModule(b: *std.Build) *std.Build.Module {
@@ -1742,8 +1732,8 @@ fn hostSqlModule(b: *std.Build) *std.Build.Module {
         .optimize = .ReleaseFast,
         .lsp = false,
         .@"feature-sqlite" = true,
+        .@"feature-postgres" = false, // not the web app's `zx`, see addEngine
     }).module("zx");
-    zx_mod.addOptions("app_opts", zxLibraryOptions(b));
     return b.createModule(.{
         .root_source_file = b.path("src/build/sql.zig"),
         .target = b.graph.host,
@@ -2072,7 +2062,8 @@ fn addAndroid(b: *std.Build, cli: *Cli, avro: AvroData, spell_db: std.Build.Lazy
         // native-debug-symbols.zip); the app ships a stripped copy.
         const engine = addEngine(b, target, .ReleaseFast, avro, false);
         const lib = b.addLibrary(.{ .linkage = .dynamic, .name = "byakaron", .root_module = engine.root });
-        lib.setLibCFile(libc);
+        // ziex's SQLite is a library of its own, which needs the NDK's headers too.
+        for (lib.getCompileDependencies(false)) |c| c.setLibCFile(libc);
         // Google Play requires 16 KB page support: every LOAD segment aligned
         // to at least 16 KB. lld's default is 4 KB on x86_64.
         lib.link_z_max_page_size = 16 * 1024;

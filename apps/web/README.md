@@ -14,7 +14,7 @@ Spell check and SQLite autocomplete read the app database `zx.db`. Natively that
 
 The site deploys as the Worker `byakaron` (`wrangler.jsonc`, entry `main.ts`), split in three:
 
-- **The landing page** at `/` (`app/pages/page.zx`, prerendered) has a card per platform. `app/public/site.js` (also on `/download`) sets `<html data-os>` from the visitor's user agent so CSS lifts that platform's card and swaps the hero button to its store listing or installer; without JavaScript it offers the web app. It also selects the visitor's tab in the terminal install box. Download links are `/releases/latest/download/…` on byakaron/Byakaron, so they follow the release marked latest there. Store links and installers come from `app/downloads.zon` (an empty store link shows "Coming soon"). Platform and store icons are inline SVGs in `app/icons.zig` (`currentColor`; brand marks from Simple Icons, CC0); `app/public/logo.svg` (also the favicon) is `apps/linux/Resources/byakaron.svg` without its comments. Each page passes its title, description and path to the layout through `app/meta.zig` (`meta.set(ctx.data, ...)`), which writes the description, canonical URL and Open Graph / Twitter tags; `app/public/og.png` (1200x630) is the landing hero without its buttons, rendered with headless Chrome. `robots.txt` and `sitemap.xml` are in `app/public/`.
+- **The landing page** at `/` (`app/pages/page.zx`, prerendered) has a card per platform. `app/public/site.js` (also on `/download`) sets `<html data-os>` from the visitor's user agent so CSS lifts that platform's card and swaps the hero button to its store listing or installer; without JavaScript it offers the web app. It also selects the visitor's tab in the terminal install box. Download links are `/releases/latest/download/…` on byakaron/Byakaron, so they follow the release marked latest there. Store links and installers come from `app/downloads.zon` (an empty store link shows "Coming soon"). Platform and store icons are inline SVGs in `app/icons.zig` (`currentColor`; brand marks from Simple Icons, CC0); `app/public/logo.svg` (also the favicon) is `apps/linux/Resources/byakaron.svg` without its comments. Each page passes its title, description and path to the layout through `app/meta.zig` (`meta.set(page.store, ...)`), which writes the description, canonical URL and Open Graph / Twitter tags; `app/public/og.png` (1200x630) is the landing hero without its buttons, rendered with headless Chrome. `robots.txt` and `sitemap.xml` are in `app/public/`.
 - **The spell checker is static.** `app/pages/app/page.zx` (`/app`) is `.rendering = .prerendered`: the build renders it once into `zig-out/static/app.html`, an empty shell whose UI is a `@client` component that runs in the browser (wasm). Everything that depends on the visitor (the saved draft and settings in the browser's storage, a shared `?q=` link) is read there. Cloudflare serves it, with the client wasm, the JS and the CSS, straight from its CDN; the Worker doesn't run for them.
 - **Downloads** at `/download` list installers via stable `/releases/latest/download/…` URLs on public [`byakaron/Byakaron`](https://github.com/byakaron/Byakaron) (`app/downloads.zon`, read through `app/catalog.zig`). One-command installers live in `app/public/install.sh` and `install.ps1`. No per-release web republish.
 - **The API is dynamic.** `app/pages/api/spell/route.zig` is `.rendering = .request`: `POST /api/spell` runs in the Worker against the D1 database.
@@ -35,7 +35,7 @@ The page splits its text into words with the same tokenizer the server uses (`to
 - **Size:** at most 20 000 words (`SpellCache.max_entries`); the oldest go first.
 - **Schema:** the value is written with `zx.kv.putAs`, so a change to the result types also invalidates it.
 
-The build command is `zig build -Dtarget=wasm32-wasi --release=small -Dziex-config=.{.prerender=true}`. It builds the Worker to `zig-out/bin/web.wasm`, the Cloudflare bindings to `zig-out/bindings/` and the assets to `zig-out/static/`. Then, because of `prerender`, ziex builds the app for this machine, runs it without a database and saves the prerendered page into `zig-out/static/`. The `web` job in `.github/workflows/release.yml` deploys it with every published release.
+The build command is `zig build -Dtarget=wasm32-freestanding --release=small -Dziex-config=.{.prerender=true}`. It builds the Worker to `zig-out/bin/web.wasm`, the Cloudflare bindings to `zig-out/bindings/` and the assets to `zig-out/static/`. Then, because of `prerender`, ziex builds the app for this machine, runs it without a database and saves the prerendered page into `zig-out/static/`. The `web` job in `.github/workflows/release.yml` deploys it with every published release.
 
 Natively (`dev -- web`, `zx -- serve`) the server still renders the page itself.
 
@@ -83,7 +83,7 @@ npx wrangler@4.100.0 deploy
 `wrangler deploy` runs the build command itself. To look at the result before deploying:
 
 ```sh
-cd ../.. && zig build -Dtarget=wasm32-wasi --release=small -Dziex-config=.{.prerender=true}
+cd ../.. && zig build -Dtarget=wasm32-freestanding --release=small -Dziex-config=.{.prerender=true}
 ls zig-out/static            # index.html, assets/, favicon.ico
 cd apps/web && npx wrangler@4.100.0 deploy --dry-run --outdir .wrangler-artifact
 ```
