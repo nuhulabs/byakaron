@@ -22,8 +22,8 @@
         .{ .url = "http://archive.ubuntu.com/ubuntu/pool/main/c/cairo/libcairo-gobject2_1.18.0-3build1_amd64.deb", .sha256 = "f5483cbe43455fc9e9cba7f0e166bd0a731c02db2902ba562719848f72e8c403" },
         .{ .url = "http://archive.ubuntu.com/ubuntu/pool/main/a/at-spi2-core/libatk1.0-dev_2.52.0-1build1_amd64.deb", .sha256 = "ee13ff1d9b222874992cec38c9172efe79ac81bdf69b3aaf0c0153df5a2ef222" },
         .{ .url = "http://archive.ubuntu.com/ubuntu/pool/main/a/at-spi2-core/libatk1.0-0t64_2.52.0-1build1_amd64.deb", .sha256 = "42c5d4b00954f17c2c3c4b866844f691eb8b6d57bf08b59203e65f12dc84a4f9" },
-        .{ .url = "http://archive.ubuntu.com/ubuntu/pool/main/g/gdk-pixbuf/libgdk-pixbuf-2.0-dev_2.42.10+dfsg-3ubuntu3.3_amd64.deb", .sha256 = "77571a946a9dea59ffefdd65c239467f5574aa2e422c2125e8e9b88021dabebe" },
-        .{ .url = "http://archive.ubuntu.com/ubuntu/pool/main/g/gdk-pixbuf/libgdk-pixbuf-2.0-0_2.42.10+dfsg-3ubuntu3.3_amd64.deb", .sha256 = "de84e0d777d9c9e39148d8491338e6b8c62bc2d066867266b1643a7a725a86ba" },
+        .{ .url = "http://archive.ubuntu.com/ubuntu/pool/main/g/gdk-pixbuf/libgdk-pixbuf-2.0-dev_2.42.10+dfsg-3ubuntu3.4_amd64.deb", .sha256 = "cb2b8547e0f43b03b4b27f5377d62fcf549127a60b2ee34ac9af6dae90b5b0a2" },
+        .{ .url = "http://archive.ubuntu.com/ubuntu/pool/main/g/gdk-pixbuf/libgdk-pixbuf-2.0-0_2.42.10+dfsg-3ubuntu3.4_amd64.deb", .sha256 = "2c2bb5167f4e2de939eaaf01e6461e832e492ffb8cf4907d4a18cd09a018a569" },
     },
     .aarch64 = .{
         .{ .url = "http://ports.ubuntu.com/ubuntu-ports/pool/main/g/glib2.0/libglib2.0-dev_2.80.0-6ubuntu3.10_arm64.deb", .sha256 = "7cf6c28c1895d6843e901f68dd2d90be5a9280bfef70e1e8dfaa2096e14c13ad" },
@@ -43,7 +43,7 @@
         .{ .url = "http://ports.ubuntu.com/ubuntu-ports/pool/main/c/cairo/libcairo-gobject2_1.18.0-3build1_arm64.deb", .sha256 = "413153d7898f726cd993a4e0f2f80d412ac42c8d717d49041d71342cc1d581cb" },
         .{ .url = "http://ports.ubuntu.com/ubuntu-ports/pool/main/a/at-spi2-core/libatk1.0-dev_2.52.0-1build1_arm64.deb", .sha256 = "16b78b6db115e8e8f248a52cedd65335831c58dc485a718b937f59a957c1fb95" },
         .{ .url = "http://ports.ubuntu.com/ubuntu-ports/pool/main/a/at-spi2-core/libatk1.0-0t64_2.52.0-1build1_arm64.deb", .sha256 = "8939633b3912c6476f3f501c2e8aa0fcc681dbd343b0a8138bf0ed5af8e9a77a" },
-        .{ .url = "http://ports.ubuntu.com/ubuntu-ports/pool/main/g/gdk-pixbuf/libgdk-pixbuf-2.0-dev_2.42.10+dfsg-3ubuntu3.3_arm64.deb", .sha256 = "5c5873d3a5d1166ca4a8a77a2b63c319f6ed700c6b8061b74f636d2957a9db2f" },
-        .{ .url = "http://ports.ubuntu.com/ubuntu-ports/pool/main/g/gdk-pixbuf/libgdk-pixbuf-2.0-0_2.42.10+dfsg-3ubuntu3.3_arm64.deb", .sha256 = "c6ccee122fe76846e04e0dbb9789bee63e1f3a9ab3dc1c383ff2087f941fdf90" },
+        .{ .url = "http://ports.ubuntu.com/ubuntu-ports/pool/main/g/gdk-pixbuf/libgdk-pixbuf-2.0-dev_2.42.10+dfsg-3ubuntu3.4_arm64.deb", .sha256 = "f5f06cb7a8d72460167b6302f9092215dc0724cb76a6646ea60601bb942d3e20" },
+        .{ .url = "http://ports.ubuntu.com/ubuntu-ports/pool/main/g/gdk-pixbuf/libgdk-pixbuf-2.0-0_2.42.10+dfsg-3ubuntu3.4_arm64.deb", .sha256 = "1816357efe274021b66a25c9df67c8955f007f51bbc497dafb288703fa309d11" },
     },
 }
